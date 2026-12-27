@@ -1,22 +1,53 @@
 /**
  * Public Showcase & Investor/Funder Portal (Mobile-First, Zero Private Data Leak)
+ * Supports grouping & sorting catalog prices by Type (Solar/4G, Wi-Fi, Analog, IP...) or Brand.
  */
-import { CATEGORIES } from './config.js';
-import { esc, fmtMoney } from './utils.js';
+import { CATEGORIES, CATEGORY_MAP, SUBTYPES, SUBTYPE_MAP } from './config.js';
+import { esc, fmtMoney, groupAndSortProducts } from './utils.js';
 
 export function renderPublicPortal(state, ui) {
   const { settings, products } = state;
   const isAr = settings.lang === 'ar';
   const activeCat = ui.pubCategory || 'cameras';
+  const activeSub = ui.pubSubType || 'all';
+  const groupBy = ui.pubGroupBy || 'subType';
+  const sortBy = ui.pubSortBy || 'custom';
   const search = (ui.pubSearch || '').trim().toLowerCase();
   const isAuthed = Boolean(ui.supabaseUser);
 
   const activeProducts = products.filter(p => p.active !== false);
-  const shown = activeProducts.filter(p => {
+  const availSubtypes = activeCat === 'all'
+    ? []
+    : SUBTYPES.filter(s => s.cat === activeCat && activeProducts.some(p => p.subType === s.id));
+
+  // Order sub-type filter chips according to user's saved groupOrder
+  const gOrder = Array.isArray(settings.groupOrder) ? settings.groupOrder : [];
+  availSubtypes.sort((a, b) => {
+    const ia = gOrder.indexOf(a.id); const ib = gOrder.indexOf(b.id);
+    return (ia >= 0 ? ia : 999) - (ib >= 0 ? ib : 999);
+  });
+
+  const filtered = activeProducts.filter(p => {
     const matchCat = activeCat === 'all' || p.category === activeCat;
-    const matchQ = !search || p.ref.toLowerCase().includes(search) || p.designation.toLowerCase().includes(search) || (p.brand || '').toLowerCase().includes(search);
-    return matchCat && matchQ;
-  }).slice(0, search || activeCat !== 'all' ? 40 : 12);
+    const matchSub = activeSub === 'all' || p.subType === activeSub;
+    const matchQ = !search ||
+      p.ref.toLowerCase().includes(search) ||
+      p.designation.toLowerCase().includes(search) ||
+      (p.brand || '').toLowerCase().includes(search) ||
+      (p.specs || '').toLowerCase().includes(search) ||
+      (SUBTYPE_MAP[p.subType]?.labelAr || '').toLowerCase().includes(search) ||
+      (SUBTYPE_MAP[p.subType]?.labelFr || '').toLowerCase().includes(search);
+    return matchCat && matchSub && matchQ;
+  });
+
+  const groups = groupAndSortProducts(filtered, {
+    groupBy: activeCat === 'all' && groupBy === 'subType' && !search ? 'category' : groupBy,
+    sortBy,
+    groupOrder: settings.groupOrder || [],
+    subtypeMap: SUBTYPE_MAP,
+    categoryMap: CATEGORY_MAP,
+    lang: settings.lang
+  });
 
   return `
   <div class="pub-shell has-mobile-bottom">
@@ -72,19 +103,19 @@ export function renderPublicPortal(state, ui) {
           <div class="hero-stats">
             <div class="hero-stat">
               <strong>${activeProducts.length}</strong>
-              <span>${isAr ? 'مرجع ومنتج متوفر' : 'Références catalogue'}</span>
+              <span>${isAr ? 'منتج متوفر' : 'Références'}</span>
             </div>
             <div class="hero-stat">
               <strong>9</strong>
-              <span>${isAr ? 'أقطاب وتصنيفات تقنية' : 'Catégories techniques'}</span>
+              <span>${isAr ? 'تصنيفات تقنية' : 'Catégories'}</span>
             </div>
             <div class="hero-stat">
               <strong>12 ${isAr ? 'شهراً' : 'mois'}</strong>
-              <span>${isAr ? 'ضمان على المعدات' : 'Garantie matériel'}</span>
+              <span>${isAr ? 'ضمان المعدات' : 'Garantie'}</span>
             </div>
             <div class="hero-stat">
               <strong>24/7</strong>
-              <span>${isAr ? 'مراقبة عبر الهاتف' : 'Suivi smartphone'}</span>
+              <span>${isAr ? 'مراقبة بالهاتف' : 'Suivi mobile'}</span>
             </div>
           </div>
           <div class="hero-manager">
@@ -155,35 +186,66 @@ export function renderPublicPortal(state, ui) {
     <section class="pub-section" id="catalogue">
       <div class="container">
         <div class="sec-head">
-          <div class="sec-kicker">${isAr ? 'الكتالوج الحي' : 'Catalogue Public'}</div>
-          <h2>${isAr ? 'أبرز التجهيزات المتوفرة وأسعارها المرجعية' : 'Équipements disponibles & tarifs indicatifs'}</h2>
-          <p>${isAr ? 'مرتبط مباشرة بقاعدة بيانات التسعيرة — أي تعديل من لوحة الإدارة يظهر هنا فوراً.' : 'Synchronisé en direct avec la base Supabase Cloud.'}</p>
+          <div class="sec-kicker">${isAr ? 'الكتالوج الحي والأثمنة' : 'Catalogue & Tarifs'}</div>
+          <h2>${isAr ? 'المنتجات مرتبة حسب النوع والسعر' : 'Produits classés par type & gamme de prix'}</h2>
+          <p>${isAr ? 'اختر الفئة ونوع الكاميرا (شمسي / 4G SIM، Wi-Fi، ملون، IP...) وقارن الأثمنة مباشرة.' : 'Filtrez par type (Solaire 4G, Wi-Fi, ColorVu, IP PoE...) et comparez les tarifs en direct.'}</p>
         </div>
 
         <div class="cat-pills">
-          <button class="cat-pill ${activeCat === 'all' ? 'active' : ''}" data-pub-cat="all">${isAr ? 'الكل' : 'Tous'} (${activeProducts.length})</button>
-          ${CATEGORIES.map(c => `<button class="cat-pill ${activeCat === c.id ? 'active' : ''}" data-pub-cat="${c.id}">${isAr ? esc(c.labelAr) : esc(c.shortFr)}</button>`).join('')}
+          <button class="cat-pill ${activeCat === 'all' ? 'active' : ''}" data-pub-cat="all">📦 ${isAr ? 'الكل' : 'Tous'} (${activeProducts.length})</button>
+          ${CATEGORIES.map(c => `<button class="cat-pill ${activeCat === c.id ? 'active' : ''}" data-pub-cat="${c.id}">${c.icon} ${isAr ? esc(c.labelAr) : esc(c.shortFr)}</button>`).join('')}
         </div>
 
-        <div class="pub-search-wrap">
+        ${availSubtypes.length ? `
+        <div class="subtype-pills">
+          <button class="subtype-pill ${activeSub === 'all' ? 'active' : ''}" data-pub-sub="all">${isAr ? 'كل الأنواع' : 'Tous types'}</button>
+          ${availSubtypes.map(st => `<button class="subtype-pill ${activeSub === st.id ? 'active' : ''}" data-pub-sub="${st.id}">${st.icon} ${isAr ? esc(st.labelAr) : esc(st.labelFr)}</button>`).join('')}
+        </div>` : ''}
+
+        <div class="catalog-controls">
           <input class="input" id="pub-search-input" type="search" value="${esc(ui.pubSearch || '')}" placeholder="${isAr ? 'ابحث بالاسم أو الماركة أو المرجع...' : 'Rechercher réf., marque, modèle...'}"/>
+          <select class="select" id="pub-groupby-select" aria-label="${isAr ? 'التجميع حسب' : 'Grouper par'}">
+            <option value="subType" ${groupBy === 'subType' ? 'selected' : ''}>${isAr ? 'تجميع: حسب النوع' : 'Grouper : Par Type'}</option>
+            <option value="brand" ${groupBy === 'brand' ? 'selected' : ''}>${isAr ? 'تجميع: حسب الماركة' : 'Grouper : Par Marque'}</option>
+            <option value="none" ${groupBy === 'none' ? 'selected' : ''}>${isAr ? 'عرض موحّد' : 'Liste directe'}</option>
+          </select>
+          <select class="select" id="pub-sortby-select" aria-label="${isAr ? 'الترتيب حسب' : 'Trier par'}">
+            <option value="custom" ${sortBy === 'custom' ? 'selected' : ''}>${isAr ? 'الترتيب: المختار' : 'Tri : Personnalisé'}</option>
+            <option value="price_asc" ${sortBy === 'price_asc' ? 'selected' : ''}>${isAr ? 'السعر: الأرخص أولاً' : 'Prix : Croissant ↑'}</option>
+            <option value="price_desc" ${sortBy === 'price_desc' ? 'selected' : ''}>${isAr ? 'السعر: الأغلى أولاً' : 'Prix : Décroissant ↓'}</option>
+            <option value="brand" ${sortBy === 'brand' ? 'selected' : ''}>${isAr ? 'الماركة (أ-ي)' : 'Marque (A–Z)'}</option>
+          </select>
         </div>
 
-        <div class="grid-4 prod-grid-mobile">
-          ${shown.map(p => `
-            <div class="pub-prod-card">
-              <div class="pub-prod-img">
-                ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.ref)}" loading="lazy"/>` : '<span class="muted">No image</span>'}
-              </div>
-              <div class="pub-prod-body">
-                <div class="pub-prod-ref">${esc(p.brand)} • ${esc(p.ref)}</div>
-                <div class="pub-prod-title">${esc(p.designation)}</div>
-                <div class="muted pub-prod-specs">${esc(p.specs)}</div>
-                <div class="pub-prod-price">${fmtMoney(p.sellPrice)}</div>
-              </div>
-            </div>`).join('')}
-        </div>
-        ${shown.length === 0 ? `<p class="tc muted mt-4">${isAr ? 'لا توجد نتائج مطابقة.' : 'Aucun produit trouvé.'}</p>` : ''}
+        ${groups.length ? groups.map(g => `
+          <div class="catalog-group">
+            ${groupBy !== 'none' ? `
+              <div class="catalog-group-head" style="--grp-color:${g.color || '#FD6A02'};">
+                <div class="flex items-center gap-2">
+                  <span class="grp-icon">${g.icon || '📦'}</span>
+                  <strong>${esc(g.label)}</strong>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="badge badge-slate ltr-num">${g.items.length}</span>
+                  <span class="badge badge-orange ltr-num">${fmtMoney(Math.min(...g.items.map(x => Number(x.sellPrice || 0))), 'DH', false)} – ${fmtMoney(Math.max(...g.items.map(x => Number(x.sellPrice || 0))), 'DH', false)}</span>
+                </div>
+              </div>` : ''}
+            <div class="grid-4 prod-grid-mobile">
+              ${g.items.map(p => `
+                <div class="pub-prod-card">
+                  <div class="pub-prod-img">
+                    ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.ref)}" loading="lazy"/>` : '<span class="muted">—</span>'}
+                  </div>
+                  <div class="pub-prod-body">
+                    <div class="pub-prod-ref">${esc(p.brand)} • ${esc(p.ref)}</div>
+                    <div class="pub-prod-title">${esc(p.designation)}</div>
+                    <div class="muted pub-prod-specs">${esc(p.specs)}</div>
+                    <div class="pub-prod-price">${fmtMoney(p.sellPrice)}</div>
+                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="pub-market-tag ltr-num">${isAr ? 'السوق:' : 'Marché:'} ${fmtMoney(p.marketMin, '', false)}–${fmtMoney(p.marketMax, 'DH', false)}</div>` : ''}
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>`).join('') : `<p class="tc muted mt-4">${isAr ? 'لا توجد نتائج مطابقة.' : 'Aucun produit trouvé.'}</p>`}
       </div>
     </section>
 

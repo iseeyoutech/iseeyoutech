@@ -199,3 +199,101 @@ export function statusBadge(status, lang = 'fr') {
   const info = map[status] || { fr: status, ar: status, cls: 'badge-slate' };
   return `<span class="badge ${info.cls}">${esc(info[lang] || info.fr)}</span>`;
 }
+
+/**
+ * Group & sort products according to user preferences (subType / brand / category / flat)
+ */
+export function groupAndSortProducts(products, { groupBy = 'subType', sortBy = 'custom', groupOrder = [], subtypeMap = {}, categoryMap = {}, lang = 'fr' } = {}) {
+  const isAr = lang === 'ar';
+  const sorted = [...products].sort((a, b) => {
+    if (sortBy === 'price_asc') return Number(a.sellPrice || 0) - Number(b.sellPrice || 0);
+    if (sortBy === 'price_desc') return Number(b.sellPrice || 0) - Number(a.sellPrice || 0);
+    if (sortBy === 'brand') return String(a.brand || '').localeCompare(String(b.brand || '')) || Number(a.sellPrice || 0) - Number(b.sellPrice || 0);
+    // custom: sortOrder then sellPrice
+    return (Number(a.sortOrder || 0) - Number(b.sortOrder || 0)) || (Number(a.sellPrice || 0) - Number(b.sellPrice || 0));
+  });
+
+  if (groupBy === 'none') {
+    return [{ id: 'all', icon: '📦', label: isAr ? 'جميع المنتجات' : 'Tous les produits', color: '#FD6A02', items: sorted }];
+  }
+
+  const buckets = new Map();
+  for (const p of sorted) {
+    let key = 'other';
+    let meta = { icon: '📦', label: isAr ? 'أخرى' : 'Autres', color: '#64748B' };
+    if (groupBy === 'subType') {
+      key = p.subType || `${p.category}-other`;
+      const st = subtypeMap[p.subType];
+      if (st) meta = { icon: st.icon || '📦', label: isAr ? st.labelAr : st.labelFr, color: st.color || '#FD6A02' };
+      else {
+        const ct = categoryMap[p.category];
+        if (ct) meta = { icon: ct.icon || '📦', label: isAr ? ct.labelAr : ct.labelFr, color: ct.color || '#64748B' };
+      }
+    } else if (groupBy === 'brand') {
+      key = p.brand || 'Autre';
+      meta = { icon: '🏷️', label: key, color: '#111318' };
+    } else if (groupBy === 'category') {
+      key = p.category || 'other';
+      const ct = categoryMap[p.category];
+      if (ct) meta = { icon: ct.icon || '📦', label: isAr ? ct.labelAr : ct.labelFr, color: ct.color || '#FD6A02' };
+    }
+    if (!buckets.has(key)) buckets.set(key, { id: key, ...meta, items: [] });
+    buckets.get(key).items.push(p);
+  }
+
+  const groups = [...buckets.values()];
+  if (groupBy === 'subType' && Array.isArray(groupOrder) && groupOrder.length) {
+    const rank = id => {
+      const i = groupOrder.indexOf(id);
+      return i >= 0 ? i : 9999;
+    };
+    groups.sort((a, b) => rank(a.id) - rank(b.id));
+  } else if (groupBy === 'brand') {
+    groups.sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label));
+  }
+  return groups;
+}
+
+/**
+ * Pure inline SVG progress ring (crisp, zero dependencies)
+ */
+export function svgMiniRing(pct, color = '#FD6A02', size = 46, stroke = 5, label = '') {
+  const clamped = Math.min(100, Math.max(0, Number(pct || 0)));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - clamped / 100);
+  return `
+    <svg class="mini-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#E5E7EB" stroke-width="${stroke}"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}"
+        stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        transform="rotate(-90 ${size/2} ${size/2})"/>
+      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${size > 60 ? 18 : 11}" font-weight="800" fill="#111318">${esc(label || (Math.round(clamped) + '%'))}</text>
+    </svg>`;
+}
+
+/**
+ * Pure inline SVG multi-segment donut chart
+ */
+export function svgDonutChart(segments, centerTop = '', centerSub = '', size = 156, stroke = 20) {
+  const total = Math.max(1, segments.reduce((s, x) => s + Number(x.value || 0), 0));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  const arcs = segments.filter(x => x.value > 0).map(seg => {
+    const frac = seg.value / total;
+    const len = frac * c;
+    const dash = `${len.toFixed(2)} ${(c - len).toFixed(2)}`;
+    const rot = -90 + acc * 360;
+    acc += frac;
+    return `<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${seg.color}" stroke-width="${stroke}"
+      stroke-dasharray="${dash}" transform="rotate(${rot.toFixed(2)} ${size/2} ${size/2})"/>`;
+  }).join('');
+  return `
+    <svg class="donut-svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#F1F5F9" stroke-width="${stroke}"/>
+      ${arcs}
+      <text x="50%" y="${centerSub ? '45%' : '50%'}" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="800" fill="#111318">${esc(centerTop)}</text>
+      ${centerSub ? `<text x="50%" y="61%" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" fill="#6B7280">${esc(centerSub)}</text>` : ''}
+    </svg>`;
+}

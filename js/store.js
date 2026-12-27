@@ -15,7 +15,7 @@ import {
   deleteRemoteRecord
 } from './supabase-client.js';
 
-const PUBLIC_CACHE_KEY = 'icu_tech_public_v2';
+const PUBLIC_CACHE_KEY = 'icu_tech_public_v3';
 const LANG_KEY = 'icu_tech_lang_v1';
 
 class Store {
@@ -70,10 +70,10 @@ class Store {
       localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify({
         settings: this.state.settings,
         products: this.state.products.map(p => ({
-          id: p.id, ref: p.ref, category: p.category, designation: p.designation,
-          specs: p.specs, brand: p.brand, unit: p.unit, buyPrice: 0,
-          sellPrice: p.sellPrice, stock: p.stock, minStock: p.minStock,
-          image: p.image, active: p.active
+          id: p.id, ref: p.ref, category: p.category, subType: p.subType || '', sortOrder: Number(p.sortOrder || 0),
+          designation: p.designation, specs: p.specs, brand: p.brand, unit: p.unit, buyPrice: 0,
+          sellPrice: p.sellPrice, marketMin: Number(p.marketMin || 0), marketMax: Number(p.marketMax || 0),
+          stock: p.stock, minStock: p.minStock, image: p.image, active: p.active
         }))
       }));
       // Remove legacy v1 cache that held demo private records
@@ -153,12 +153,16 @@ class Store {
       id: prod.id || uid('prd'),
       ref: (prod.ref || '').trim().toUpperCase(),
       category: prod.category || 'cameras',
+      subType: (prod.subType || '').trim(),
+      sortOrder: Number(prod.sortOrder ?? 999),
       designation: (prod.designation || '').trim(),
       specs: (prod.specs || '').trim(),
       brand: (prod.brand || '').trim(),
       unit: (prod.unit || 'u').trim(),
       buyPrice: Number(prod.buyPrice || 0),
       sellPrice: Number(prod.sellPrice || 0),
+      marketMin: Number(prod.marketMin || 0),
+      marketMax: Number(prod.marketMax || 0),
       stock: Number(prod.stock || 0),
       minStock: Number(prod.minStock ?? 2),
       image: prod.image || '',
@@ -169,6 +173,37 @@ class Store {
     else this.state.products.unshift(clean);
     this.emit();
     return clean;
+  }
+
+  moveProductOrder(id, direction, scopeIds) {
+    const list = scopeIds.map(sid => this.state.products.find(p => p.id === sid)).filter(Boolean);
+    const idx = list.findIndex(p => p.id === id);
+    const swapIdx = idx + direction;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return;
+    // Normalize sequential sortOrder in scope first
+    list.forEach((p, i) => { p.sortOrder = (i + 1) * 10; });
+    const tmp = list[idx].sortOrder;
+    list[idx].sortOrder = list[swapIdx].sortOrder;
+    list[swapIdx].sortOrder = tmp;
+    this.emit();
+  }
+
+  moveGroupOrder(subTypeId, direction, visibleOrderIds) {
+    const order = Array.isArray(this.state.settings.groupOrder) && this.state.settings.groupOrder.length
+      ? [...this.state.settings.groupOrder]
+      : [...visibleOrderIds];
+    visibleOrderIds.forEach(gid => { if (!order.includes(gid)) order.push(gid); });
+    const idx = visibleOrderIds.indexOf(subTypeId);
+    const swapIdx = idx + direction;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= visibleOrderIds.length) return;
+    const neighborId = visibleOrderIds[swapIdx];
+    const a = order.indexOf(subTypeId);
+    const b = order.indexOf(neighborId);
+    if (a >= 0 && b >= 0) {
+      [order[a], order[b]] = [order[b], order[a]];
+      this.state.settings = { ...this.state.settings, groupOrder: order };
+      this.emit();
+    }
   }
 
   deleteProduct(id) {

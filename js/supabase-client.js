@@ -90,16 +90,17 @@ export async function pullPublicFromSupabase() {
   if (!sb) return null;
   const [settingsR, prodR] = await Promise.all([
     sb.from('company_settings').select('data').eq('id', 1).maybeSingle(),
-    sb.from('products').select('id,ref,category,designation,specs,brand,unit,sell_price,stock,min_stock,image_url,active').eq('active', true).order('category').order('ref')
+    sb.from('products').select('id,ref,category,sub_type,sort_order,designation,specs,brand,unit,sell_price,market_min,market_max,stock,min_stock,image_url,active').eq('active', true).order('sort_order').order('category').order('ref')
   ]);
   if (settingsR.error) throw settingsR.error;
   if (prodR.error) throw prodR.error;
   return {
     settings: settingsR.data?.data || null,
     products: (prodR.data || []).map(p => ({
-      id: p.id, ref: p.ref, category: p.category, designation: p.designation,
-      specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
+      id: p.id, ref: p.ref, category: p.category, subType: p.sub_type || '', sortOrder: Number(p.sort_order || 0),
+      designation: p.designation, specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
       buyPrice: 0, sellPrice: Number(p.sell_price || 0),
+      marketMin: Number(p.market_min || 0), marketMax: Number(p.market_max || 0),
       stock: Number(p.stock || 0), minStock: Number(p.min_stock || 2),
       image: p.image_url || '', active: p.active !== false
     }))
@@ -135,7 +136,7 @@ export async function pullAllFromSupabase() {
   if (!sb) throw new Error('Supabase non configuré.');
   const [settingsR, prodR, cliR, docR, projR, expR, leadR] = await Promise.all([
     sb.from('company_settings').select('*').eq('id', 1).maybeSingle(),
-    sb.from('products').select('*').order('category').order('ref'),
+    sb.from('products').select('*').order('sort_order').order('category').order('ref'),
     sb.from('clients').select('*').order('created_at', { ascending: false }),
     sb.from('documents').select('*').order('created_at', { ascending: false }),
     sb.from('projects').select('*').order('updated_at', { ascending: false }),
@@ -148,9 +149,10 @@ export async function pullAllFromSupabase() {
   return {
     settings: settingsR.data?.data || null,
     products: (prodR.data || []).map(p => ({
-      id: p.id, ref: p.ref, category: p.category, designation: p.designation,
-      specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
+      id: p.id, ref: p.ref, category: p.category, subType: p.sub_type || '', sortOrder: Number(p.sort_order || 0),
+      designation: p.designation, specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
       buyPrice: Number(p.buy_price || 0), sellPrice: Number(p.sell_price || 0),
+      marketMin: Number(p.market_min || 0), marketMax: Number(p.market_max || 0),
       stock: Number(p.stock || 0), minStock: Number(p.min_stock || 2),
       image: p.image_url || '', active: p.active !== false
     })),
@@ -201,9 +203,10 @@ export async function pushAllToSupabase(state) {
 
   if (state.products.length) {
     const rows = state.products.map(p => ({
-      id: p.id, ref: p.ref, category: p.category, designation: p.designation,
-      specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
+      id: p.id, ref: p.ref, category: p.category, sub_type: p.subType || '', sort_order: Number(p.sortOrder || 0),
+      designation: p.designation, specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
       buy_price: Number(p.buyPrice || 0), sell_price: Number(p.sellPrice || 0),
+      market_min: Number(p.marketMin || 0), market_max: Number(p.marketMax || 0),
       stock: Number(p.stock || 0), min_stock: Number(p.minStock || 2),
       image_url: p.image || '', active: p.active !== false
     }));

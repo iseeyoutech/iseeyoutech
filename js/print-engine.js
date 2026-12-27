@@ -5,8 +5,8 @@
  *  - Dynamic TARIF Sheet (with REAL product photos!)
  *  - Dossier Investisseur / Rapport Financier Exécutif
  */
-import { CATEGORY_MAP } from './config.js';
-import { esc, fmtMoney, fmtDate, numberToFrenchWords } from './utils.js';
+import { CATEGORY_MAP, SUBTYPE_MAP } from './config.js';
+import { esc, fmtMoney, fmtDate, numberToFrenchWords, groupAndSortProducts } from './utils.js';
 
 function openPrintStage(html, docTitle = 'Document — I SEE YOU TECH') {
   const stage = document.getElementById('print-stage');
@@ -154,61 +154,93 @@ export function printCommercialDoc(doc, settings) {
   openPrintStage(html, `${doc.docNumber} — ${client.name || 'Client'}`);
 }
 
-export function printTarifSheet(products, categoryId, settings) {
-  const filtered = categoryId === 'all'
-    ? products.filter(p => p.active !== false)
-    : products.filter(p => p.active !== false && p.category === categoryId);
-  const catInfo = categoryId === 'all'
+export function printTarifSheet(products, categoryId, settings, opts = {}) {
+  const { subTypeId = 'all', groupBy = 'subType', sortBy = 'custom' } = opts;
+  const filtered = products.filter(p => {
+    if (p.active === false) return false;
+    const mc = categoryId === 'all' || p.category === categoryId;
+    const ms = subTypeId === 'all' || p.subType === subTypeId;
+    return mc && ms;
+  });
+  const stInfo = subTypeId !== 'all' ? SUBTYPE_MAP[subTypeId] : null;
+  const catInfo = stInfo
+    ? { labelFr: stInfo.labelFr, badge: `${filtered.length} RÉFÉRENCES` }
+    : categoryId === 'all'
     ? { labelFr: 'Catalogue Général Complet', badge: `${filtered.length} RÉFÉRENCES` }
     : { ...(CATEGORY_MAP[categoryId] || { labelFr: categoryId }), badge: `${filtered.length} RÉFÉRENCES` };
 
-  // Split into clean 9-row A4 pages
-  const chunks = [];
-  for (let i = 0; i < filtered.length; i += 9) chunks.push(filtered.slice(i, i + 9));
-  if (!chunks.length) chunks.push([]);
+  const groups = groupAndSortProducts(filtered, {
+    groupBy: groupBy === 'subType' && categoryId === 'all' ? 'category' : groupBy,
+    sortBy,
+    groupOrder: settings.groupOrder || [],
+    subtypeMap: SUBTYPE_MAP,
+    categoryMap: CATEGORY_MAP,
+    lang: 'fr'
+  });
 
-  const pagesHtml = chunks.map((chunk, pIdx) => `
+  // Paginate rows cleanly (up to 9 rows per A4 sheet, counting group header rows as 0.7)
+  const pages = [];
+  let cur = [];
+  let score = 0;
+  for (const g of groups) {
+    if (groupBy !== 'none') {
+      if (score >= 8) { pages.push(cur); cur = []; score = 0; }
+      cur.push({ kind: 'header', label: `${g.icon || ''} ${g.label}`, count: g.items.length, color: g.color || '#141318' });
+      score += 0.7;
+    }
+    for (const p of g.items) {
+      if (score >= 9.2) { pages.push(cur); cur = []; score = 0; }
+      cur.push({ kind: 'item', p });
+      score += 1;
+    }
+  }
+  if (cur.length || !pages.length) pages.push(cur);
+
+  const pagesHtml = pages.map((rows, pIdx) => `
     <article class="a4-sheet a4-tarif">
       <div class="a4-top-stripe"></div>
       <div class="a4-header" style="padding-bottom:14px;">
-        <img src="assets/logo-light.png" alt="I SEE YOU TECH" style="height:68px;width:auto;"/>
+        <img src="assets/logo-light.png" alt="I SEE YOU TECH" style="height:64px;width:auto;"/>
         <div style="text-align:right;">
-          <div style="font-size:44px;font-weight:800;letter-spacing:2px;color:#FD6A02;line-height:0.95;">TARIF</div>
-          <div style="font-size:14px;font-weight:700;color:#141318;letter-spacing:1.8px;text-transform:uppercase;margin-top:4px;">${esc(catInfo.labelFr)}</div>
-          <div style="font-size:11px;font-weight:600;color:#6B7280;letter-spacing:1.4px;text-transform:uppercase;">● ${esc(settings.city)} &amp; ${esc(settings.region)} • Prix Public TTC (DH)</div>
+          <div style="font-size:40px;font-weight:800;letter-spacing:2px;color:#FD6A02;line-height:0.95;">TARIF</div>
+          <div style="font-size:13.5px;font-weight:700;color:#141318;letter-spacing:1.4px;text-transform:uppercase;margin-top:4px;">${esc(catInfo.labelFr)}</div>
+          <div style="font-size:10.5px;font-weight:600;color:#6B7280;letter-spacing:1px;text-transform:uppercase;">● ${esc(settings.city)} &amp; ${esc(settings.region)} • Prix Public TTC (DH)</div>
         </div>
       </div>
       <div class="a4-tarif-bar">
         <span>${esc(catInfo.labelFr)}</span>
-        <span class="a4-tarif-badge">${esc(chunk.length)} RÉF. • PAGE ${pIdx + 1}/${chunks.length}</span>
+        <span class="a4-tarif-badge">${filtered.length} RÉF. • PAGE ${pIdx + 1}/${pages.length}</span>
       </div>
       <table class="a4-table a4-tarif-table">
         <thead>
           <tr>
-            <th style="width:21%">Référence</th>
-            <th style="width:40%">Désignation</th>
-            <th style="width:22%">Image</th>
-            <th style="width:17%">Prix (DH)</th>
+            <th style="width:20%">Référence</th>
+            <th style="width:41%">Désignation</th>
+            <th style="width:21%">Image</th>
+            <th style="width:18%">Prix (DH)</th>
           </tr>
         </thead>
         <tbody>
-          ${chunk.map(p => `
-            <tr>
-              <td class="tc" style="font-weight:700;font-size:12.5px;">${esc(p.ref)}</td>
-              <td class="tc">
-                <strong style="font-size:12.5px;text-transform:uppercase;">${esc(p.designation)}</strong>
-                ${p.specs ? `<div style="font-size:10.5px;color:#4B5563;margin-top:2px;">${esc(p.specs)}</div>` : ''}
-              </td>
-              <td class="tc" style="background:#FFF;padding:4px;">
-                ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.ref)}" style="max-height:74px;max-width:100%;object-fit:contain;margin:0 auto;display:block;"/>` : '—'}
-              </td>
-              <td class="tc" style="font-size:16px;font-weight:800;white-space:nowrap;">${fmtMoney(p.sellPrice, '')} <span style="font-size:11px;color:#FD6A02;">DH</span></td>
-            </tr>`).join('') || `<tr><td colspan="4" class="tc" style="padding:30px;">Aucun produit</td></tr>`}
+          ${rows.map(r => r.kind === 'header'
+            ? `<tr><td colspan="4" style="background:${r.color};color:#FFF;font-weight:800;font-size:11.5px;padding:6px 10px;text-transform:uppercase;letter-spacing:0.6px;">${esc(r.label)} <span style="opacity:.85;float:right;">${r.count} réf.</span></td></tr>`
+            : `<tr>
+                <td class="tc" style="font-weight:700;font-size:11.5px;">${esc(r.p.ref)}<div style="font-size:9.5px;color:#6B7280;font-weight:600;">${esc(r.p.brand)}</div></td>
+                <td class="tc">
+                  <strong style="font-size:11.8px;text-transform:uppercase;">${esc(r.p.designation)}</strong>
+                  ${r.p.specs ? `<div style="font-size:9.8px;color:#4B5563;margin-top:2px;">${esc(r.p.specs)}</div>` : ''}
+                </td>
+                <td class="tc" style="background:#FFF;padding:3px;">
+                  ${r.p.image ? `<img src="${esc(r.p.image)}" alt="${esc(r.p.ref)}" style="max-height:66px;max-width:100%;object-fit:contain;margin:0 auto;display:block;"/>` : '—'}
+                </td>
+                <td class="tc" style="font-size:15px;font-weight:800;white-space:nowrap;">${fmtMoney(r.p.sellPrice, '')} <span style="font-size:10.5px;color:#FD6A02;">DH</span>
+                  ${r.p.marketMin > 0 && r.p.marketMax > 0 ? `<div style="font-size:8.8px;color:#6B7280;font-weight:600;">Marché: ${fmtMoney(r.p.marketMin,'',false)}–${fmtMoney(r.p.marketMax,'',false)}</div>` : ''}
+                </td>
+              </tr>`).join('') || `<tr><td colspan="4" class="tc" style="padding:30px;">Aucun produit</td></tr>`}
         </tbody>
       </table>
       <footer class="a4-footer" style="margin-top:auto;">
         <div><strong>${esc(settings.companyName)}</strong> — Tél/WhatsApp : ${esc(settings.phone)} • ${esc(settings.city)}</div>
-        <div>Prix indicatifs TTC en DH (hors pose &amp; câblage) • Page ${pIdx + 1}/${chunks.length}</div>
+        <div>Prix indicatifs TTC en DH (hors pose &amp; câblage) • Page ${pIdx + 1}/${pages.length}</div>
       </footer>
     </article>`).join('');
 

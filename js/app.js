@@ -2,7 +2,7 @@
  * I SEE YOU TECH — Main SPA Application Controller (ES Module)
  * Security: Admin back-office is strictly gated behind Supabase Email+Password Auth.
  */
-import { CATEGORIES } from './config.js';
+import { CATEGORIES, SUBTYPES } from './config.js';
 import { store } from './store.js';
 import { esc, fmtMoney, todayISO, calcDocTotals, numberToFrenchWords, toast, downloadFile, compressImageFile } from './utils.js';
 import { renderPublicPortal } from './views-public.js';
@@ -23,9 +23,15 @@ const ui = {
   view: startInAdmin ? 'admin' : 'public',
   adminTab: 'dashboard',
   pubCategory: 'cameras',
+  pubSubType: 'all',
+  pubGroupBy: 'subType',
+  pubSortBy: 'custom',
   pubSearch: '',
   pubMenuOpen: false,
-  tarifCat: 'all',
+  tarifCat: 'cameras',
+  tarifSubType: 'all',
+  tarifGroupBy: 'subType',
+  tarifSortBy: 'custom',
   tarifSearch: '',
   sidebarOpen: false,
   supabaseUser: null,
@@ -170,26 +176,37 @@ function closeModal() {
 function openProductModal(prod = null) {
   if (!requireAuth()) return;
   const isEdit = Boolean(prod);
-  const p = prod || { ref: '', brand: '', category: ui.tarifCat !== 'all' ? ui.tarifCat : 'cameras', designation: '', specs: '', unit: 'u', buyPrice: 0, sellPrice: 0, stock: 5, minStock: 2, image: '' };
+  const defaultCat = ui.tarifCat !== 'all' ? ui.tarifCat : 'cameras';
+  const p = prod || { ref: '', brand: '', category: defaultCat, subType: ui.tarifSubType !== 'all' ? ui.tarifSubType : '', sortOrder: 99, designation: '', specs: '', unit: 'u', buyPrice: 0, sellPrice: 0, marketMin: 0, marketMax: 0, stock: 5, minStock: 2, image: '' };
   let tempImage = p.image || '';
+  const buildSubtypeOpts = (catId, sel) => SUBTYPES.filter(s => s.cat === catId).map(s => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${s.icon} ${esc(s.labelAr)} — ${esc(s.labelFr)}</option>`).join('');
 
   openModal(
     isEdit ? `Modifier ${p.ref}` : 'Nouveau Produit — Tarif',
     `<form id="product-form" class="form-grid">
       <div class="field"><label>Référence *</label><input class="input" name="ref" required value="${esc(p.ref)}" placeholder="EX: DS-2CE16D0T"/></div>
       <div class="field"><label>Catégorie *</label>
-        <select class="select" name="category">
-          ${CATEGORIES.map(c => `<option value="${c.id}" ${p.category === c.id ? 'selected' : ''}>${esc(c.labelFr)}</option>`).join('')}
+        <select class="select" name="category" id="prd-cat-sel">
+          ${CATEGORIES.map(c => `<option value="${c.id}" ${p.category === c.id ? 'selected' : ''}>${c.icon} ${esc(c.labelFr)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field col-span-2"><label>Type / Sous-catégorie (Solaire 4G, Wi-Fi, IP PoE...)</label>
+        <select class="select" name="subType" id="prd-sub-sel">
+          <option value="">— Autre —</option>
+          ${buildSubtypeOpts(p.category, p.subType)}
         </select>
       </div>
       <div class="field col-span-2"><label>Désignation *</label><input class="input" name="designation" required value="${esc(p.designation)}" placeholder="Caméra Bullet Hikvision 2MP"/></div>
       <div class="field"><label>Marque</label><input class="input" name="brand" value="${esc(p.brand)}" placeholder="Hikvision, Dahua, TP-Link..."/></div>
-      <div class="field"><label>Unité</label><input class="input" name="unit" value="${esc(p.unit || 'u')}"/></div>
+      <div class="field"><label>Ordre d'affichage (1, 2, 3...)</label><input class="input" type="number" inputmode="numeric" name="sortOrder" value="${p.sortOrder ?? 99}"/></div>
       <div class="field col-span-2"><label>Spécifications courtes</label><input class="input" name="specs" value="${esc(p.specs)}" placeholder="Full HD • IR 20m • IP67"/></div>
       <div class="field"><label>Prix d'Achat (DH)</label><input class="input" type="number" step="0.01" inputmode="decimal" name="buyPrice" value="${p.buyPrice}"/></div>
       <div class="field"><label>Prix de Vente TTC (DH) *</label><input class="input" type="number" step="0.01" inputmode="decimal" name="sellPrice" required value="${p.sellPrice}"/></div>
+      <div class="field"><label>Marché Min (DH)</label><input class="input" type="number" step="1" inputmode="numeric" name="marketMin" value="${p.marketMin || 0}"/></div>
+      <div class="field"><label>Marché Max (DH)</label><input class="input" type="number" step="1" inputmode="numeric" name="marketMax" value="${p.marketMax || 0}"/></div>
       <div class="field"><label>Stock actuel</label><input class="input" type="number" inputmode="numeric" name="stock" value="${p.stock}"/></div>
       <div class="field"><label>Seuil alerte stock</label><input class="input" type="number" inputmode="numeric" name="minStock" value="${p.minStock ?? 2}"/></div>
+      <input type="hidden" name="unit" value="${esc(p.unit || 'u')}"/>
       <div class="field col-span-full">
         <label>Image produit (URL ou téléverser un fichier)</label>
         <div class="flex gap-3 items-center flex-wrap">
@@ -208,6 +225,13 @@ function openProductModal(prod = null) {
   );
 
   const form = document.getElementById('product-form');
+  const catSel = document.getElementById('prd-cat-sel');
+  const subSel = document.getElementById('prd-sub-sel');
+  if (catSel && subSel) {
+    catSel.addEventListener('change', () => {
+      subSel.innerHTML = `<option value="">— Autre —</option>${buildSubtypeOpts(catSel.value, '')}`;
+    });
+  }
   const updateMargin = () => {
     const b = Number(form.buyPrice.value || 0);
     const s = Number(form.sellPrice.value || 0);
@@ -242,12 +266,16 @@ function openProductModal(prod = null) {
       id: prod?.id,
       ref: form.ref.value,
       category: form.category.value,
+      subType: form.subType.value,
+      sortOrder: Number(form.sortOrder.value || 0),
       designation: form.designation.value,
       brand: form.brand.value,
       unit: form.unit.value,
       specs: form.specs.value,
       buyPrice: form.buyPrice.value,
       sellPrice: form.sellPrice.value,
+      marketMin: Number(form.marketMin.value || 0),
+      marketMax: Number(form.marketMax.value || 0),
       stock: form.stock.value,
       minStock: form.minStock.value,
       image: form.image.value
@@ -588,7 +616,10 @@ function openExpenseModal() {
    ========================================================================= */
 document.addEventListener('click', async e => {
   const pubCatBtn = e.target.closest('[data-pub-cat]');
-  if (pubCatBtn) { ui.pubCategory = pubCatBtn.dataset.pubCat; render(); return; }
+  if (pubCatBtn) { ui.pubCategory = pubCatBtn.dataset.pubCat; ui.pubSubType = 'all'; render(); return; }
+
+  const pubSubBtn = e.target.closest('[data-pub-sub]');
+  if (pubSubBtn) { ui.pubSubType = pubSubBtn.dataset.pubSub; render(); return; }
 
   const tabBtn = e.target.closest('[data-admin-tab]');
   if (tabBtn) {
@@ -652,7 +683,23 @@ document.addEventListener('click', async e => {
     }
   }
 
-  else if (act === 'print-tarif') printTarifSheet(store.state.products, actBtn.dataset.cat || 'all', store.state.settings);
+  else if (act === 'move-group') {
+    const dir = Number(actBtn.dataset.dir || 0);
+    const gid = actBtn.dataset.gid;
+    const gOrderIds = (actBtn.dataset.gorder || '').split(',').filter(Boolean);
+    store.moveGroupOrder(gid, dir, gOrderIds);
+    toast(store.state.settings.lang === 'ar' ? 'تم تحديث ترتيب الأنواع ✅' : 'Ordre des types mis à jour ✅', 'success');
+  }
+  else if (act === 'move-product') {
+    const dir = Number(actBtn.dataset.dir || 0);
+    const scopeIds = (actBtn.dataset.scope || '').split(',').filter(Boolean);
+    store.moveProductOrder(id, dir, scopeIds);
+  }
+  else if (act === 'print-tarif') printTarifSheet(store.state.products, actBtn.dataset.cat || 'all', store.state.settings, {
+    subTypeId: ui.tarifSubType || 'all',
+    groupBy: ui.tarifGroupBy || 'subType',
+    sortBy: ui.tarifSortBy || 'custom'
+  });
   else if (act === 'print-investor') printInvestorDossier(store.state);
 
   else if (act === 'new-client') openClientModal();
@@ -698,7 +745,12 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('change', async e => {
-  if (e.target.id === 'tarif-cat-filter') { ui.tarifCat = e.target.value; render(); }
+  if (e.target.id === 'tarif-cat-filter') { ui.tarifCat = e.target.value; ui.tarifSubType = 'all'; render(); }
+  else if (e.target.id === 'tarif-sub-filter') { ui.tarifSubType = e.target.value; render(); }
+  else if (e.target.id === 'tarif-groupby-select') { ui.tarifGroupBy = e.target.value; render(); }
+  else if (e.target.id === 'tarif-sortby-select') { ui.tarifSortBy = e.target.value; render(); }
+  else if (e.target.id === 'pub-groupby-select') { ui.pubGroupBy = e.target.value; render(); }
+  else if (e.target.id === 'pub-sortby-select') { ui.pubSortBy = e.target.value; render(); }
   else if (e.target.dataset.action === 'doc-status') {
     if (!requireAuth()) return;
     const d = store.state.documents.find(x => x.id === e.target.dataset.id);

@@ -1,8 +1,8 @@
 /**
  * Admin Back-Office Views for I SEE YOU TECH (Supabase Auth Protected + Mobile-First)
  */
-import { CATEGORIES, CATEGORY_MAP } from './config.js';
-import { esc, fmtMoney, fmtDate, marginPercent, statusBadge, whatsappLink } from './utils.js';
+import { CATEGORIES, CATEGORY_MAP, SUBTYPES, SUBTYPE_MAP } from './config.js';
+import { esc, fmtMoney, fmtDate, marginPercent, statusBadge, whatsappLink, groupAndSortProducts, svgMiniRing, svgDonutChart } from './utils.js';
 import { getSupabaseCreds, isSupabaseConfigured } from './supabase-client.js';
 
 export function renderAdminLogin(state, ui) {
@@ -189,188 +189,312 @@ function renderDashboard(state, isAr) {
   const totalExp = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
   const netCash = encaisse - totalExp;
   const reste = Math.max(0, caFacture - encaisse);
+  const payPct = caFacture > 0 ? Math.round((encaisse / caFacture) * 100) : 0;
   const pipeline = devis.filter(d => d.status === 'envoye' || d.status === 'accepte').reduce((s, d) => s + Number(d.totalTtc || 0), 0);
   const lowStock = products.filter(p => Number(p.stock) <= Number(p.minStock ?? 2));
-  const avgMargin = products.length
-    ? products.reduce((s, p) => s + marginPercent(p.buyPrice, p.sellPrice), 0) / products.length
-    : 0;
 
   const catCounts = CATEGORIES.map(c => ({
+    icon: c.icon,
     label: isAr ? c.labelAr : c.shortFr,
-    count: products.filter(p => p.category === c.id).length,
+    value: products.filter(p => p.category === c.id).length,
     color: c.color
   }));
-  const maxCat = Math.max(1, ...catCounts.map(x => x.count));
 
-  const recentDocs = [...documents].slice(0, 6);
+  const finBars = [
+    { label: isAr ? 'الفواتير' : 'CA',       val: caFacture,          color: '#FD6A02' },
+    { label: isAr ? 'المقبوض' : 'Encaissé',  val: encaisse,           color: '#059669' },
+    { label: isAr ? 'المصاريف' : 'Dépenses', val: totalExp,           color: '#DC2626' },
+    { label: isAr ? 'الصافي' : 'Net',        val: Math.max(0, netCash), color: '#2563EB' }
+  ];
+  const maxFin = Math.max(1, ...finBars.map(b => b.val));
+
+  const recentDocs = [...documents].slice(0, 5);
 
   return `
+  <!-- Visual KPI Cards (minimal text, crisp icons & mini progress) -->
   <div class="kpi-grid">
-    <div class="kpi-card" style="--kpi-color:#FD6A02;">
-      <div class="kpi-label">${isAr ? 'رقم المعاملات (الفواتير)' : 'CA Facturé (TTC)'}</div>
-      <div class="kpi-val">${fmtMoney(caFacture, 'DH', false)}</div>
-      <div class="kpi-sub">${factures.length} ${isAr ? 'فاتورة' : 'factures'} • ${isAr ? 'متبقي:' : 'Reste:'} <span class="ltr-num">${fmtMoney(reste, 'DH', false)}</span></div>
+    <div class="kpi-card kpi-visual" style="--kpi-color:#FD6A02;">
+      <div class="kpi-icon-circle" style="background:#FFF4EC;color:#FD6A02;">🧾</div>
+      <div class="kpi-body">
+        <div class="kpi-label">${isAr ? 'الفواتير' : 'Facturé'}</div>
+        <div class="kpi-val">${fmtMoney(caFacture, 'DH', false)}</div>
+      </div>
     </div>
-    <div class="kpi-card" style="--kpi-color:#059669;">
-      <div class="kpi-label">${isAr ? 'المقبوضات الفعلية' : 'Encaissé'}</div>
-      <div class="kpi-val text-success">${fmtMoney(encaisse, 'DH', false)}</div>
-      <div class="kpi-sub">${isAr ? 'الصافي بالصندوق:' : 'Solde net:'} <strong class="ltr-num">${fmtMoney(netCash, 'DH', false)}</strong></div>
+    <div class="kpi-card kpi-visual" style="--kpi-color:#059669;">
+      <div class="kpi-icon-circle" style="background:#ECFDF5;color:#059669;">💰</div>
+      <div class="kpi-body">
+        <div class="kpi-label">${isAr ? 'المقبوض' : 'Encaissé'}</div>
+        <div class="kpi-val text-success">${fmtMoney(encaisse, 'DH', false)}</div>
+      </div>
     </div>
-    <div class="kpi-card" style="--kpi-color:#2563EB;">
-      <div class="kpi-label">${isAr ? 'عروض الأسعار النشطة' : 'Pipeline Devis'}</div>
-      <div class="kpi-val">${fmtMoney(pipeline, 'DH', false)}</div>
-      <div class="kpi-sub">${devis.length} devis • ${leads.filter(l => l.status === 'nouveau').length} ${isAr ? 'طلبات جديدة' : 'nouveaux'}</div>
+    <div class="kpi-card kpi-visual" style="--kpi-color:#2563EB;">
+      <div class="kpi-icon-circle" style="background:#EFF6FF;color:#2563EB;">📝</div>
+      <div class="kpi-body">
+        <div class="kpi-label">${isAr ? 'عروض Devis' : 'Devis'}</div>
+        <div class="kpi-val">${fmtMoney(pipeline, 'DH', false)}</div>
+      </div>
     </div>
-    <div class="kpi-card" style="--kpi-color:#DC2626;">
-      <div class="kpi-label">${isAr ? 'المصاريف المسجلة' : 'Dépenses Totales'}</div>
-      <div class="kpi-val text-danger">${fmtMoney(totalExp, 'DH', false)}</div>
-      <div class="kpi-sub">${isAr ? 'متوسط الهامش:' : 'Marge moy.:'} <strong>${avgMargin.toFixed(1)}%</strong></div>
+    <div class="kpi-card kpi-visual" style="--kpi-color:#DC2626;">
+      <div class="kpi-icon-circle" style="background:#FEF2F2;color:#DC2626;">💸</div>
+      <div class="kpi-body">
+        <div class="kpi-label">${isAr ? 'المصاريف' : 'Dépenses'}</div>
+        <div class="kpi-val text-danger">${fmtMoney(totalExp, 'DH', false)}</div>
+      </div>
     </div>
   </div>
 
-  <div class="quick-actions-grid mb-4">
-    <button class="btn btn-primary" data-action="new-doc" data-doc-type="devis">+ ${isAr ? 'Devis جديد' : 'Nouveau Devis'}</button>
-    <button class="btn btn-dark" data-action="new-doc" data-doc-type="facture">+ ${isAr ? 'Facture جديدة' : 'Nouvelle Facture'}</button>
-    <button class="btn btn-outline" data-action="new-product">+ ${isAr ? 'منتج في Tarif' : 'Ajouter au Tarif'}</button>
-    <button class="btn btn-outline" data-action="print-tarif" data-cat="cameras">🖨️ ${isAr ? 'Tarif الكاميرات' : 'Tarif Caméras'}</button>
-    <button class="btn btn-outline" data-action="print-investor">💼 ${isAr ? 'ملف المستثمر' : 'Dossier Investisseur'}</button>
+  <!-- App-like Quick Action Icon Tiles -->
+  <div class="dash-tiles mb-4">
+    <button class="dash-tile" data-action="new-doc" data-doc-type="devis">
+      <span class="dt-ico" style="background:#FFF4EC;">📝</span>
+      <strong>${isAr ? 'Devis جديد' : '+ Devis'}</strong>
+    </button>
+    <button class="dash-tile" data-action="new-doc" data-doc-type="facture">
+      <span class="dt-ico" style="background:#ECFDF5;">🧾</span>
+      <strong>${isAr ? 'فاتورة' : '+ Facture'}</strong>
+    </button>
+    <button class="dash-tile" data-admin-tab="tarif">
+      <span class="dt-ico" style="background:#EFF6FF;">🏷️</span>
+      <strong>${isAr ? 'الأثمنة' : 'Tarif'}</strong>
+    </button>
+    <button class="dash-tile" data-action="print-tarif" data-cat="cameras">
+      <span class="dt-ico" style="background:#F5F3FF;">🖨️</span>
+      <strong>${isAr ? 'PDF الكاميرات' : 'PDF Cam.'}</strong>
+    </button>
+    <button class="dash-tile" data-admin-tab="leads">
+      <span class="dt-ico" style="background:#FEF2F2;">📩</span>
+      <strong>${isAr ? 'الطلبات' : 'Demandes'}</strong>
+    </button>
   </div>
 
+  <!-- Modern Visual Charts Row (2 Donut Rings + 1 Column Bar Chart) -->
+  <div class="charts-grid mb-4">
+    <div class="card chart-card">
+      <div class="card-title"><span>💵 ${isAr ? 'التحصيل' : 'Encaissements'}</span><span class="badge badge-green ltr-num">${payPct}%</span></div>
+      <div class="donut-layout">
+        ${svgDonutChart([
+          { value: encaisse || (caFacture ? 0 : 1), color: '#059669' },
+          { value: reste, color: '#FDE68A' }
+        ], `${payPct}%`, isAr ? 'محصّل' : 'Payé', 142, 18)}
+        <div class="donut-legend-min">
+          <div><span class="ldot" style="background:#059669;"></span><span>${isAr ? 'مقبوض' : 'Payé'}</span><strong class="ltr-num">${fmtMoney(encaisse, 'DH', false)}</strong></div>
+          <div><span class="ldot" style="background:#F59E0B;"></span><span>${isAr ? 'متبقي' : 'Reste'}</span><strong class="ltr-num">${fmtMoney(reste, 'DH', false)}</strong></div>
+          <div><span class="ldot" style="background:#2563EB;"></span><span>${isAr ? 'الصافي' : 'Net'}</span><strong class="ltr-num">${fmtMoney(netCash, 'DH', false)}</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-title"><span>📊 ${isAr ? 'المالية' : 'Finances'}</span><span class="badge badge-slate">DH</span></div>
+      <div class="col-chart">
+        ${finBars.map(b => {
+          const h = Math.max(8, Math.round((b.val / maxFin) * 100));
+          return `
+            <div class="col-bar-item">
+              <span class="col-val ltr-num">${b.val >= 1000 ? (b.val / 1000).toFixed(1) + 'k' : Math.round(b.val)}</span>
+              <div class="col-track"><div class="col-fill" style="height:${h}%;background:${b.color};"></div></div>
+              <span class="col-lbl">${esc(b.label)}</span>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="card chart-card chart-card-wide">
+      <div class="card-title"><span>📦 ${isAr ? 'الكتالوج' : 'Catalogue'}</span><span class="badge badge-orange ltr-num">${products.length}</span></div>
+      <div class="donut-layout">
+        ${svgDonutChart(catCounts, String(products.length), isAr ? 'منتج' : 'réf.', 142, 18)}
+        <div class="cat-chips-grid">
+          ${catCounts.map(c => `
+            <div class="cat-chip-stat">
+              <span class="ldot" style="background:${c.color};"></span>
+              <span>${c.icon}</span>
+              <span class="cc-name">${esc(c.label)}</span>
+              <strong class="ltr-num">${c.value}</strong>
+            </div>`).join('')}
+        </div>
+      </div>
+      ${lowStock.length ? `<div class="low-stock-pill">⚠️ ${isAr ? 'مخزون منخفض:' : 'Stock bas :'} <strong>${lowStock.length}</strong></div>` : ''}
+    </div>
+  </div>
+
+  <!-- Compact Visual Bottom Row (Recent Docs + Project Progress Rings) -->
   <div class="form-grid" style="align-items:start;">
     <div class="card">
       <div class="card-title">
-        <span>${isAr ? 'آخر الوثائق التجارية' : 'Derniers Documents'}</span>
-        <button class="btn btn-ghost btn-sm" data-admin-tab="factures">${isAr ? 'عرض الكل' : 'Tout voir →'}</button>
+        <span>🧾 ${isAr ? 'آخر الوثائق' : 'Documents'}</span>
+        <button class="btn btn-ghost btn-sm" data-admin-tab="factures">${isAr ? 'الكل ←' : 'Tout →'}</button>
       </div>
       <div class="table-wrap mobile-cards-wrap" style="border:none;">
-        <table class="data-table mobile-cards" style="min-width:440px;">
-          <thead><tr><th>N°</th><th>Client</th><th>Total</th><th>Statut</th><th></th></tr></thead>
+        <table class="data-table mobile-cards" style="min-width:420px;">
+          <thead><tr><th>${isAr ? 'الرقم' : 'N°'}</th><th>${isAr ? 'الزبون' : 'Client'}</th><th>Total</th><th></th></tr></thead>
           <tbody>
             ${recentDocs.map(d => `
               <tr>
-                <td data-label="${isAr ? 'الرقم' : 'N°'}"><strong class="ltr-num">${esc(d.docNumber)}</strong><div class="muted" style="font-size:11px;">${fmtDate(d.issueDate)}</div></td>
-                <td data-label="Client">${esc(d.clientSnapshot?.name || '—')}</td>
+                <td data-label="${isAr ? 'الرقم' : 'N°'}"><strong class="ltr-num">${esc(d.docNumber)}</strong><div>${statusBadge(d.status, settings.lang)}</div></td>
+                <td data-label="${isAr ? 'الزبون' : 'Client'}">${esc(d.clientSnapshot?.name || '—')}</td>
                 <td data-label="Total"><strong class="ltr-num">${fmtMoney(d.totalTtc, 'DH', false)}</strong></td>
-                <td data-label="Statut">${statusBadge(d.status, settings.lang)}</td>
-                <td data-label="Action" class="tr card-actions"><button class="btn btn-outline btn-sm" data-action="print-doc" data-id="${d.id}">🖨️ PDF</button></td>
-              </tr>`).join('') || `<tr><td colspan="5" class="tc muted" style="padding:18px;">${isAr ? 'لا توجد وثائق بعد' : 'Aucun document'}</td></tr>`}
+                <td data-label="" class="tr card-actions"><button class="btn btn-outline btn-sm" data-action="print-doc" data-id="${d.id}">🖨️</button></td>
+              </tr>`).join('') || `<tr><td colspan="4" class="tc muted" style="padding:18px;">—</td></tr>`}
           </tbody>
         </table>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title"><span>${isAr ? 'توزيع منتجات التسعيرة' : 'Catalogue par Catégorie'}</span><span class="badge badge-orange">${products.length} réf.</span></div>
-      <div class="bar-chart">
-        ${catCounts.map(c => `
-          <div class="bar-row">
-            <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.label)}</span>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.count / maxCat) * 100)}%;background:${c.color};"></div></div>
-            <span class="tr muted"><strong>${c.count}</strong></span>
-          </div>`).join('')}
+      <div class="card-title">
+        <span>🏗️ ${isAr ? 'الأوراش' : 'Chantiers'}</span>
+        <button class="btn btn-ghost btn-sm" data-admin-tab="projects">${isAr ? 'الكل ←' : 'Tout →'}</button>
       </div>
-      ${lowStock.length ? `
-      <div style="margin-top:16px;padding:10px 12px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:12.5px;">
-        <strong>⚠️ ${isAr ? `تنبيه مخزون منخفض (${lowStock.length})` : `Stock faible (${lowStock.length})`} :</strong>
-        ${lowStock.slice(0, 4).map(p => esc(p.ref)).join(', ')}${lowStock.length > 4 ? '...' : ''}
-      </div>` : ''}
-    </div>
-  </div>
-
-  <div class="card mt-4">
-    <div class="card-title">
-      <span>${isAr ? 'تقدم المشاريع الحالية' : 'Avancement des Chantiers'}</span>
-      <button class="btn btn-ghost btn-sm" data-admin-tab="projects">${isAr ? 'إدارة المشاريع' : 'Gérer →'}</button>
-    </div>
-    <div class="grid-3">
-      ${projects.slice(0, 3).map(p => `
-        <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
-          <div class="flex justify-between items-center gap-2 mb-3">
+      <div class="proj-ring-list">
+        ${projects.slice(0, 4).map(p => `
+          <div class="proj-ring-row">
+            ${svgMiniRing(p.progress, p.progress >= 100 ? '#059669' : '#FD6A02', 50, 5)}
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.title)}</div>
+              <div class="muted" style="font-size:11.5px;">📍 ${esc(p.city)} • <span class="ltr-num">${fmtMoney(p.budget, 'DH', false)}</span></div>
+            </div>
             ${statusBadge(p.status, settings.lang)}
-            <strong style="font-size:13px;">${fmtMoney(p.budget, 'DH', false)}</strong>
-          </div>
-          <div style="font-weight:700;font-size:14px;">${esc(p.title)}</div>
-          <div class="muted" style="font-size:12px;margin:3px 0 10px;">📍 ${esc(p.city)} • ${esc(p.clientName)}</div>
-          <div class="progress"><span style="width:${p.progress}%;"></span></div>
-          <div class="muted mt-2" style="font-size:11.5px;">${p.progress}% ${isAr ? 'مكتمل' : 'complété'}</div>
-        </div>`).join('')}
+          </div>`).join('') || `<p class="muted tc">—</p>`}
+      </div>
     </div>
   </div>`;
 }
 
 function renderTarifTab(state, ui, isAr) {
-  const { products } = state;
-  const cat = ui.tarifCat || 'all';
+  const { products, settings } = state;
+  const cat = ui.tarifCat || 'cameras';
+  const sub = ui.tarifSubType || 'all';
+  const groupBy = ui.tarifGroupBy || 'subType';
+  const sortBy = ui.tarifSortBy || 'custom';
   const q = (ui.tarifSearch || '').trim().toLowerCase();
+
+  const availSubtypes = cat === 'all' ? [] : SUBTYPES.filter(s => s.cat === cat);
+  const gOrder = Array.isArray(settings.groupOrder) ? settings.groupOrder : [];
+  availSubtypes.sort((a, b) => {
+    const ia = gOrder.indexOf(a.id); const ib = gOrder.indexOf(b.id);
+    return (ia >= 0 ? ia : 999) - (ib >= 0 ? ib : 999);
+  });
+
   const filtered = products.filter(p => {
     const mc = cat === 'all' || p.category === cat;
-    const mq = !q || p.ref.toLowerCase().includes(q) || p.designation.toLowerCase().includes(q) || (p.brand || '').toLowerCase().includes(q);
-    return mc && mq;
+    const ms = sub === 'all' || p.subType === sub;
+    const mq = !q ||
+      p.ref.toLowerCase().includes(q) ||
+      p.designation.toLowerCase().includes(q) ||
+      (p.brand || '').toLowerCase().includes(q) ||
+      (p.specs || '').toLowerCase().includes(q);
+    return mc && ms && mq;
   });
+
+  const groups = groupAndSortProducts(filtered, {
+    groupBy: groupBy === 'subType' && cat === 'all' && !q ? 'category' : groupBy,
+    sortBy,
+    groupOrder: gOrder,
+    subtypeMap: SUBTYPE_MAP,
+    categoryMap: CATEGORY_MAP,
+    lang: settings.lang
+  });
+  const visibleGroupIds = groups.map(g => g.id);
 
   return `
   <div class="card mb-4">
     <div class="toolbar-stack">
       <div class="toolbar-filters">
         <select class="select" id="tarif-cat-filter">
-          <option value="all" ${cat === 'all' ? 'selected' : ''}>${isAr ? 'جميع الفئات' : 'Toutes catégories'} (${products.length})</option>
-          ${CATEGORIES.map(c => `<option value="${c.id}" ${cat === c.id ? 'selected' : ''}>${isAr ? c.labelAr : c.labelFr} (${products.filter(p => p.category === c.id).length})</option>`).join('')}
+          <option value="all" ${cat === 'all' ? 'selected' : ''}>📦 ${isAr ? 'جميع الفئات' : 'Toutes catégories'} (${products.length})</option>
+          ${CATEGORIES.map(c => `<option value="${c.id}" ${cat === c.id ? 'selected' : ''}>${c.icon} ${isAr ? c.labelAr : c.labelFr} (${products.filter(p => p.category === c.id).length})</option>`).join('')}
         </select>
-        <input class="input" id="tarif-search-input" type="search" value="${esc(ui.tarifSearch || '')}" placeholder="${isAr ? 'بحث بالمرجع أو الاسم أو الماركة...' : 'Rechercher réf., désignation, marque...'}"/>
+        ${availSubtypes.length ? `
+        <select class="select" id="tarif-sub-filter">
+          <option value="all" ${sub === 'all' ? 'selected' : ''}>${isAr ? 'كل الأنواع' : 'Tous types'}</option>
+          ${availSubtypes.map(st => `<option value="${st.id}" ${sub === st.id ? 'selected' : ''}>${st.icon} ${isAr ? st.labelAr : st.labelFr}</option>`).join('')}
+        </select>` : ''}
+        <select class="select" id="tarif-groupby-select">
+          <option value="subType" ${groupBy === 'subType' ? 'selected' : ''}>${isAr ? 'تجميع: حسب النوع' : 'Grouper : Type'}</option>
+          <option value="brand" ${groupBy === 'brand' ? 'selected' : ''}>${isAr ? 'تجميع: حسب الماركة' : 'Grouper : Marque'}</option>
+          <option value="none" ${groupBy === 'none' ? 'selected' : ''}>${isAr ? 'بدون تجميع' : 'Liste directe'}</option>
+        </select>
+        <select class="select" id="tarif-sortby-select">
+          <option value="custom" ${sortBy === 'custom' ? 'selected' : ''}>${isAr ? 'ترتيبي المخصّص ▲▼' : 'Mon ordre ▲▼'}</option>
+          <option value="price_asc" ${sortBy === 'price_asc' ? 'selected' : ''}>${isAr ? 'الأرخص ↑' : 'Prix ↑'}</option>
+          <option value="price_desc" ${sortBy === 'price_desc' ? 'selected' : ''}>${isAr ? 'الأغلى ↓' : 'Prix ↓'}</option>
+        </select>
+        <input class="input" id="tarif-search-input" type="search" value="${esc(ui.tarifSearch || '')}" placeholder="${isAr ? 'بحث...' : 'Rechercher...'}"/>
       </div>
       <div class="toolbar-btns">
-        <button class="btn btn-outline btn-sm" data-action="bulk-price">±% ${isAr ? 'تعديل بالجملة' : 'Ajuster (%)'}</button>
-        <button class="btn btn-dark btn-sm" data-action="print-tarif" data-cat="${esc(cat)}">🖨️ ${isAr ? 'Tarif PDF' : 'Tarif PDF'}</button>
-        <button class="btn btn-primary btn-sm" data-action="new-product">+ ${isAr ? 'منتج جديد' : 'Nouveau'}</button>
+        <button class="btn btn-outline btn-sm" data-action="bulk-price">±%</button>
+        <button class="btn btn-dark btn-sm" data-action="print-tarif" data-cat="${esc(cat)}">🖨️ PDF</button>
+        <button class="btn btn-primary btn-sm" data-action="new-product">+ ${isAr ? 'جديد' : 'Nouveau'}</button>
       </div>
     </div>
   </div>
 
-  <div class="table-wrap mobile-cards-wrap">
-    <table class="data-table mobile-cards">
-      <thead>
-        <tr>
-          <th style="width:62px;">Photo</th>
-          <th>Référence</th>
-          <th>Désignation &amp; Catégorie</th>
-          <th class="tr">Prix Achat</th>
-          <th class="tr">Prix Vente</th>
-          <th class="tc">Marge</th>
-          <th class="tc">Stock</th>
-          <th class="tr">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${filtered.map(p => {
-          const mg = marginPercent(p.buyPrice, p.sellPrice);
-          const profit = Number(p.sellPrice || 0) - Number(p.buyPrice || 0);
-          const catInfo = CATEGORY_MAP[p.category];
-          const low = Number(p.stock) <= Number(p.minStock ?? 2);
-          return `
+  ${groups.length ? groups.map((g, gIdx) => {
+    const scopeIds = g.items.map(x => x.id).join(',');
+    return `
+    <div class="tarif-group-block mb-4">
+      ${groupBy !== 'none' ? `
+        <div class="tarif-group-head" style="--grp-color:${g.color || '#FD6A02'};">
+          <div class="flex items-center gap-2">
+            <span>${g.icon || '📦'}</span>
+            <strong>${esc(g.label)}</strong>
+            <span class="badge badge-slate ltr-num">${g.items.length}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            ${groupBy === 'subType' && cat !== 'all' ? `
+              <button class="btn btn-ghost btn-sm grp-move-btn" data-action="move-group" data-dir="-1" data-gid="${esc(g.id)}" data-gorder="${esc(visibleGroupIds.join(','))}" ${gIdx === 0 ? 'disabled' : ''} title="${isAr ? 'رفع النوع' : 'Monter'}">▲</button>
+              <button class="btn btn-ghost btn-sm grp-move-btn" data-action="move-group" data-dir="1" data-gid="${esc(g.id)}" data-gorder="${esc(visibleGroupIds.join(','))}" ${gIdx === groups.length - 1 ? 'disabled' : ''} title="${isAr ? 'إنزال النوع' : 'Descendre'}">▼</button>
+            ` : ''}
+            <span class="badge badge-orange ltr-num">${fmtMoney(Math.min(...g.items.map(x => Number(x.sellPrice || 0))), '', false)}–${fmtMoney(Math.max(...g.items.map(x => Number(x.sellPrice || 0))), 'DH', false)}</span>
+          </div>
+        </div>` : ''}
+
+      <div class="table-wrap mobile-cards-wrap">
+        <table class="data-table mobile-cards">
+          <thead>
             <tr>
-              <td data-label="Photo" class="card-img-cell">${p.image ? `<img src="${esc(p.image)}" class="prod-thumb" alt="${esc(p.ref)}" loading="lazy"/>` : '<div class="prod-thumb flex items-center justify-center muted">—</div>'}</td>
-              <td data-label="${isAr ? 'المرجع' : 'Réf.'}"><strong>${esc(p.ref)}</strong><div class="muted" style="font-size:11px;">${esc(p.brand)}</div></td>
-              <td data-label="${isAr ? 'المنتج' : 'Produit'}">
-                <div style="font-weight:700;">${esc(p.designation)}</div>
-                <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
-                <span class="badge badge-slate" style="margin-top:4px;font-size:10px;">${esc(catInfo ? (isAr ? catInfo.labelAr : catInfo.shortFr) : p.category)}</span>
-              </td>
-              <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted">${fmtMoney(p.buyPrice, 'DH', false)}</td>
-              <td data-label="${isAr ? 'البيع' : 'Vente'}" class="tr"><strong style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>
-              <td data-label="${isAr ? 'الهامش' : 'Marge'}" class="tc">
-                <span class="badge ${mg >= 20 ? 'badge-green' : 'badge-amber'}">${mg.toFixed(0)}%</span>
-                <div class="muted" style="font-size:10.5px;">+${fmtMoney(profit, '', false)} DH</div>
-              </td>
-              <td data-label="${isAr ? 'المخزون' : 'Stock'}" class="tc"><span class="badge ${low ? 'badge-red' : 'badge-slate'}">${p.stock}</span></td>
-              <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
-                <button class="btn btn-outline btn-sm" data-action="edit-product" data-id="${p.id}">✏️</button>
-                <button class="btn btn-danger btn-sm" data-action="delete-product" data-id="${p.id}">🗑️</button>
-              </td>
-            </tr>`;
-        }).join('') || `<tr><td colspan="8" class="tc muted" style="padding:32px;">${isAr ? 'لا توجد منتجات مطابقة' : 'Aucun produit trouvé'}</td></tr>`}
-      </tbody>
-    </table>
-  </div>`;
+              <th style="width:62px;">Photo</th>
+              <th>${isAr ? 'المرجع' : 'Réf.'}</th>
+              <th>${isAr ? 'المنتج' : 'Produit'}</th>
+              <th class="tr">${isAr ? 'الشراء' : 'Achat'}</th>
+              <th class="tr">${isAr ? 'البيع' : 'Vente'}</th>
+              <th class="tc">${isAr ? 'الهامش' : 'Marge'}</th>
+              <th class="tc">${isAr ? 'المخزون' : 'Stock'}</th>
+              <th class="tr">${isAr ? 'ترتيب / تعديل' : 'Ordre / Actions'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${g.items.map((p, idx) => {
+              const mg = marginPercent(p.buyPrice, p.sellPrice);
+              const low = Number(p.stock) <= Number(p.minStock ?? 2);
+              return `
+                <tr>
+                  <td data-label="Photo" class="card-img-cell">${p.image ? `<img src="${esc(p.image)}" class="prod-thumb" alt="${esc(p.ref)}" loading="lazy"/>` : '<div class="prod-thumb flex items-center justify-center muted">—</div>'}</td>
+                  <td data-label="${isAr ? 'المرجع' : 'Réf.'}"><strong>${esc(p.ref)}</strong><div class="muted" style="font-size:11px;">${esc(p.brand)}</div></td>
+                  <td data-label="${isAr ? 'المنتج' : 'Produit'}">
+                    <div style="font-weight:700;">${esc(p.designation)}</div>
+                    <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
+                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="muted ltr-num" style="font-size:10.5px;">${isAr ? 'السوق:' : 'Marché:'} ${fmtMoney(p.marketMin,'',false)}–${fmtMoney(p.marketMax,'DH',false)}</div>` : ''}
+                  </td>
+                  <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted ltr-num">${fmtMoney(p.buyPrice, 'DH', false)}</td>
+                  <td data-label="${isAr ? 'البيع' : 'Vente'}" class="tr"><strong class="ltr-num" style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>
+                  <td data-label="${isAr ? 'الهامش' : 'Marge'}" class="tc"><span class="badge ${mg >= 20 ? 'badge-green' : 'badge-amber'}">${mg.toFixed(0)}%</span></td>
+                  <td data-label="${isAr ? 'المخزون' : 'Stock'}" class="tc"><span class="badge ${low ? 'badge-red' : 'badge-slate'}">${p.stock}</span></td>
+                  <td data-label="" class="tr card-actions">
+                    ${sortBy === 'custom' ? `
+                      <button class="btn btn-outline btn-sm" data-action="move-product" data-dir="-1" data-id="${p.id}" data-scope="${esc(scopeIds)}" ${idx === 0 ? 'disabled' : ''}>▲</button>
+                      <button class="btn btn-outline btn-sm" data-action="move-product" data-dir="1" data-id="${p.id}" data-scope="${esc(scopeIds)}" ${idx === g.items.length - 1 ? 'disabled' : ''}>▼</button>
+                    ` : ''}
+                    <button class="btn btn-outline btn-sm" data-action="edit-product" data-id="${p.id}">✏️</button>
+                    <button class="btn btn-danger btn-sm" data-action="delete-product" data-id="${p.id}">🗑️</button>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }).join('') : `<div class="card tc muted" style="padding:32px;">${isAr ? 'لا توجد منتجات مطابقة' : 'Aucun produit trouvé'}</div>`}`;
 }
 
 function renderDocsTab(state, ui, docType, isAr) {
