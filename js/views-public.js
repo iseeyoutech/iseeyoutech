@@ -249,7 +249,7 @@ export function renderPublicPortal(state, ui) {
           <div style="font-size:12px;margin-top:4px;">${esc(settings.address)} • <span class="ltr-num">${esc(settings.phone)}</span></div>
         </div>
         <div style="font-size:12px;">
-          ${isAr ? 'مُستضاف مجاناً على Cloudflare + Supabase' : 'Propulsé par Cloudflare + Supabase'} • <button style="background:none;border:none;color:#FFA25C;cursor:pointer;font-weight:700;" data-action="go-admin">${isAuthed ? '⚙️' : '🔐'} ${isAr ? 'الإدارة' : 'Admin'}</button>
+          <button style="background:none;border:none;color:#FFA25C;cursor:pointer;font-weight:700;" data-action="go-admin">${isAuthed ? '⚙️' : '🔐'} ${isAr ? 'الإدارة' : 'Admin'}</button>
         </div>
       </div>
     </footer>
