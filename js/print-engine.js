@@ -280,9 +280,9 @@ export function printInvestorDossier(state) {
 
       <h4 class="a4-sec-title">3. Feuille de Route &amp; Allocation du Financement</h4>
       <div class="a4-roadmap-3">
-        <div><strong>Phase 1 — Mois 1 à 6</strong><br/>Vidéosurveillance HD/IP &amp; Kits Solaires 4G. Acquisition des premiers contrats récurrents &amp; trésorerie rapide.</div>
-        <div><strong>Phase 2 — Mois 6 à 12</strong><br/>Réseaux Wi-Fi Pro, Switchs PoE, Alarmes &amp; Contrôle d’accès pour hôtels, cafés, pharmacies et bureaux.</div>
-        <div><strong>Phase 3 — Année 2+</strong><br/>Énergie photovoltaïque &amp; pompage solaire agricole (Chtouka, Taroudant, Tiznit). Objectif : ${fmtMoney(settings.investorGoalDh, 'DH', false)}.</div>
+        <div><strong>Phase 1</strong><br/>Vidéosurveillance HD/IP &amp; Kits Solaires 4G. Acquisition des premiers contrats récurrents &amp; trésorerie rapide.</div>
+        <div><strong>Phase 2</strong><br/>Réseaux Wi-Fi Pro, Switchs PoE, Alarmes &amp; Contrôle d’accès pour hôtels, cafés, pharmacies et bureaux.</div>
+        <div><strong>Phase 3</strong><br/>Énergie photovoltaïque &amp; pompage solaire agricole (Chtouka, Taroudant, Tiznit). Objectif : croissance et expansion durable dans la région Souss-Massa.</div>
       </div>
 
       <footer class="a4-footer" style="margin-top:auto;">

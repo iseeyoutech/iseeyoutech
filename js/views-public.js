@@ -18,15 +18,6 @@ export function renderPublicPortal(state, ui) {
     return matchCat && matchQ;
   }).slice(0, search || activeCat !== 'all' ? 40 : 12);
 
-  const services = [
-    { icon: '📹', tFr: 'Vidéosurveillance HD / IP / 4K', tAr: 'كاميرات المراقبة HD و IP و 4K', dFr: 'Installation Hikvision, Dahua & HiLook avec vision nocturne couleur (ColorVu) et accès smartphone 24/7.', dAr: 'تركيب كاميرات هيكفيجن وداهوا مع رؤية ليلية ملونة ومتابعة مباشرة عبر الهاتف 24/7.' },
-    { icon: '📡', tFr: 'Caméras Solaires & 4G Autonomes', tAr: 'كاميرات شمسية و 4G للمناطق المعزولة', dFr: 'Solutions autonomes sans électricité ni Wi-Fi pour fermes agricoles, chantiers et terrains à Souss-Massa.', dAr: 'حلول مستقلة بدون كهرباء أو واي فاي للضيعات الفلاحية والأوراش بسوس ماسة.' },
-    { icon: '🌐', tFr: 'Réseaux, Wi-Fi Pro & CPE', tAr: 'الشبكات والواي فاي الاحترافي و CPE', dFr: 'Routeurs, switchs PoE, points d’accès Omada/UniFi et liaisons sans fil point-à-point longue portée.', dAr: 'أجهزة راوتر، سويتشات PoE، نقاط وصول وهوائيات الربط عن بُعد للمنازل والمقاولات.' },
-    { icon: '🔐', tFr: "Alarmes & Contrôle d'Accès", tAr: 'الإنذار والتحكم في الدخول والإنترفون', dFr: 'Alarmes Ajax / Hikvision AX Pro, visiophones IP, lecteurs de badges RFID et interphonie.', dAr: 'أنظمة إنذار ذكية، فيزيوفون IP، أجهزة البصمة والبطاقة RFID.' },
-    { icon: '☀️', tFr: 'Énergie & Pompage Solaire', tAr: 'الطاقة الشمسية والضخ الفلاحي', dFr: 'Panneaux photovoltaïques, onduleurs hybrides, batteries lithium et pompage solaire pour l’agriculture.', dAr: 'ألواح شمسية، محولات هجينة، بطاريات ليثيوم وأنظمة ضخ شمسي للضيعات.' },
-    { icon: '🛠️', tFr: 'Câblage, Maintenance & SAV', tAr: 'الكابلات والصيانة وخدمة ما بعد البيع', dFr: 'Baies 19", câblage Cat6/coaxial propre, visites techniques gratuites et contrats de maintenance.', dAr: 'خزائن شبكات، تمديد احترافي، معاينات مجانية وعقود صيانة دورية.' }
-  ];
-
   return `
   <div class="pub-shell has-mobile-bottom">
     <nav class="pub-nav">
@@ -35,7 +26,6 @@ export function renderPublicPortal(state, ui) {
           <img src="assets/logo-light.png" alt="I SEE YOU TECH" class="pub-logo"/>
         </a>
         <div class="pub-links">
-          <a href="#services">${isAr ? 'الخدمات' : 'Services'}</a>
           <a href="#vision">${isAr ? 'خطة المشروع' : 'Feuille de route'}</a>
           <a href="#catalogue">${isAr ? 'الكتالوج' : 'Catalogue'}</a>
           <a href="#contact">${isAr ? 'طلب عرض سعر' : 'Devis gratuit'}</a>
@@ -50,7 +40,6 @@ export function renderPublicPortal(state, ui) {
         </div>
       </div>
       <div class="pub-mobile-menu ${ui.pubMenuOpen ? 'open' : ''}">
-        <a href="#services" data-action="close-pub-menu">🛠️ ${isAr ? 'الخدمات' : 'Services'}</a>
         <a href="#vision" data-action="close-pub-menu">🗺️ ${isAr ? 'خطة المشروع' : 'Feuille de route'}</a>
         <a href="#catalogue" data-action="close-pub-menu">📦 ${isAr ? 'الكتالوج والأسعار' : 'Catalogue & Tarifs'}</a>
         <a href="#contact" data-action="close-pub-menu">📩 ${isAr ? 'طلب عرض سعر مجاني' : 'Demander un devis gratuit'}</a>
@@ -105,24 +94,6 @@ export function renderPublicPortal(state, ui) {
       </div>
     </section>
 
-    <section class="pub-section" id="services">
-      <div class="container">
-        <div class="sec-head">
-          <div class="sec-kicker">${isAr ? 'ماذا نقدّم؟' : 'Nos Pôles d’Expertise'}</div>
-          <h2>${isAr ? 'خدمات متكاملة مطلوبة بقوة في أكادير والنواحي' : 'Une offre multi-services adaptée au marché Souss-Massa'}</h2>
-          <p>${isAr ? 'بنية تجارية واضحة تضمن تدفقاً مالياً سريعاً عبر الكاميرات وتوسعاً مدروساً نحو الطاقة والحلول الذكية.' : 'Modèle inspiré des intégrateurs leaders de la région : rentabilité rapide sur la vidéosurveillance et montée en gamme progressive.'}</p>
-        </div>
-        <div class="grid-3">
-          ${services.map(s => `
-            <div class="service-card">
-              <div class="service-icon">${s.icon}</div>
-              <h3>${isAr ? s.tAr : s.tFr}</h3>
-              <p>${isAr ? s.dAr : s.dFr}</p>
-            </div>`).join('')}
-        </div>
-      </div>
-    </section>
-
     <section class="pub-section pub-section-alt" id="vision">
       <div class="container">
         <div class="sec-head">
@@ -132,7 +103,7 @@ export function renderPublicPortal(state, ui) {
         </div>
         <div class="grid-3 mb-4">
           <div class="roadmap-card">
-            <div class="phase">${isAr ? 'المرحلة 1 • الأشهر 1 - 6' : 'Phase 1 • Mois 1 – 6'}</div>
+            <div class="phase">${isAr ? 'المرحلة 1' : 'Phase 1'}</div>
             <h3>${isAr ? 'الانطلاق بالكاميرات والسيولة السريعة' : 'Traction Vidéosurveillance & 4G Solaire'}</h3>
             <ul>
               <li>✓ ${isAr ? 'تركيب كاميرات HD / IP / ColorVu' : 'Installation HD / IP / ColorVu pour commerces & villas'}</li>
@@ -141,7 +112,7 @@ export function renderPublicPortal(state, ui) {
             </ul>
           </div>
           <div class="roadmap-card" style="border-top-color:#2563EB;">
-            <div class="phase" style="color:#2563EB;">${isAr ? 'المرحلة 2 • الأشهر 6 - 12' : 'Phase 2 • Mois 6 – 12'}</div>
+            <div class="phase" style="color:#2563EB;">${isAr ? 'المرحلة 2' : 'Phase 2'}</div>
             <h3>${isAr ? 'الشبكات والإنذار وعقود الصيانة' : 'Réseaux Pro, Alarmes & Contrats SAV'}</h3>
             <ul>
               <li>✓ ${isAr ? 'تجهيز الفنادق والمقاهي بالواي فاي الاحترافي' : 'Wi-Fi Pro Omada/UniFi pour hôtels, cafés & riads'}</li>
@@ -150,12 +121,12 @@ export function renderPublicPortal(state, ui) {
             </ul>
           </div>
           <div class="roadmap-card" style="border-top-color:#059669;">
-            <div class="phase" style="color:#059669;">${isAr ? 'المرحلة 3 • السنة الثانية +' : 'Phase 3 • Année 2+'}</div>
+            <div class="phase" style="color:#059669;">${isAr ? 'المرحلة 3' : 'Phase 3'}</div>
             <h3>${isAr ? 'الطاقة الشمسية والضخ الفلاحي' : 'Énergie Photovoltaïque & Pompage Solaire'}</h3>
             <ul>
               <li>✓ ${isAr ? 'الألواح والأنفرترات الهجينة والبطاريات' : 'Installations hybrides & stockage lithium'}</li>
               <li>✓ ${isAr ? 'الضخ الشمسي لاشتوكة وتارودانت وتيزنيت' : 'Pompage solaire agricole Souss-Massa'}</li>
-              <li>✓ ${isAr ? 'هدف النمو: ' : 'Objectif d’investissement : '}<strong>${fmtMoney(settings.investorGoalDh, 'DH', false)}</strong></li>
+              <li>✓ ${isAr ? 'الهدف: التوسع والنمو المستدام في جهة سوس ماسة' : 'Objectif : croissance et expansion durable dans la région Souss-Massa'}</li>
             </ul>
           </div>
         </div>
@@ -285,7 +256,7 @@ export function renderPublicPortal(state, ui) {
 
     <nav class="mobile-bottom-nav no-print" aria-label="Navigation mobile">
       <a href="#top"><span>🏠</span><small>${isAr ? 'الرئيسية' : 'Accueil'}</small></a>
-      <a href="#services"><span>🛠️</span><small>${isAr ? 'الخدمات' : 'Services'}</small></a>
+      <a href="#vision"><span>🗺️</span><small>${isAr ? 'الخطة' : 'Plan'}</small></a>
       <a href="#catalogue"><span>📦</span><small>${isAr ? 'الكتالوج' : 'Catalogue'}</small></a>
       <a href="#contact"><span>📩</span><small>${isAr ? 'عرض سعر' : 'Devis'}</small></a>
       <button data-action="go-admin"><span>${isAuthed ? '⚙️' : '🔐'}</span><small>${isAr ? 'الإدارة' : 'Admin'}</small></button>
