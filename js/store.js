@@ -1,54 +1,131 @@
 /**
- * Reactive Dual-Mode Store (Instant localStorage + Optional Supabase Cloud Sync)
+ * Reactive Cloud-First Store (Supabase Primary + Lightweight Public Cache)
+ * Private records (clients, documents, projects, expenses, leads) are ONLY
+ * loaded & persisted when authenticated via Supabase Auth.
  */
 import { DEFAULT_SETTINGS } from './config.js';
 import { getSeedState } from './seed-data.js';
 import { uid, todayISO, calcDocTotals } from './utils.js';
-import { isSupabaseConfigured, pushLeadPublic, pullAllFromSupabase, pushAllToSupabase } from './supabase-client.js';
+import {
+  isSupabaseConfigured,
+  pushLeadPublic,
+  pullPublicFromSupabase,
+  pullAllFromSupabase,
+  pushAllToSupabase,
+  deleteRemoteRecord
+} from './supabase-client.js';
 
-const STORAGE_KEY = 'icu_tech_state_v1';
+const PUBLIC_CACHE_KEY = 'icu_tech_public_v2';
+const LANG_KEY = 'icu_tech_lang_v1';
 
 class Store {
   constructor() {
     this.listeners = new Set();
-    this.state = this.load();
+    this.authenticated = false;
+    this.syncTimer = null;
+    this.state = this.loadPublicInitial();
   }
 
-  load() {
+  loadPublicInitial() {
+    const lang = localStorage.getItem(LANG_KEY) || DEFAULT_SETTINGS.lang;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         return {
-          settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-          products: Array.isArray(parsed.products) ? parsed.products : getSeedState().products,
-          clients: Array.isArray(parsed.clients) ? parsed.clients : [],
-          documents: Array.isArray(parsed.documents) ? parsed.documents : [],
-          projects: Array.isArray(parsed.projects) ? parsed.projects : [],
-          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
-          leads: Array.isArray(parsed.leads) ? parsed.leads : [],
-          lastSync: parsed.lastSync || null
+          settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}), lang },
+          products: Array.isArray(parsed.products) && parsed.products.length
+            ? parsed.products
+            : getSeedState().products.map(p => ({ ...p, buyPrice: 0 })),
+          clients: [],
+          documents: [],
+          projects: [],
+          expenses: [],
+          leads: [],
+          lastSync: null
         };
       }
     } catch (e) {
-      console.warn('Resetting corrupt local store:', e);
+      console.warn('Resetting corrupt public cache:', e);
     }
-    const seed = getSeedState();
-    this.persist(seed);
-    return seed;
+    return {
+      settings: { ...DEFAULT_SETTINGS, lang },
+      products: getSeedState().products.map(p => ({ ...p, buyPrice: 0 })),
+      clients: [],
+      documents: [],
+      projects: [],
+      expenses: [],
+      leads: [],
+      lastSync: null
+    };
   }
 
-  persist(next = this.state) {
+  setAuthenticated(isAuth) {
+    this.authenticated = Boolean(isAuth);
+  }
+
+  persistPublic() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(LANG_KEY, this.state.settings.lang || 'fr');
+      localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify({
+        settings: this.state.settings,
+        products: this.state.products.map(p => ({
+          id: p.id, ref: p.ref, category: p.category, designation: p.designation,
+          specs: p.specs, brand: p.brand, unit: p.unit, buyPrice: 0,
+          sellPrice: p.sellPrice, stock: p.stock, minStock: p.minStock,
+          image: p.image, active: p.active
+        }))
+      }));
+      // Remove legacy v1 cache that held demo private records
+      localStorage.removeItem('icu_tech_state_v1');
     } catch (e) {
       console.error('LocalStorage quota warning:', e);
     }
   }
 
-  emit() {
-    this.persist();
+  clearPrivateData() {
+    this.authenticated = false;
+    clearTimeout(this.syncTimer);
+    this.state = {
+      ...this.state,
+      products: this.state.products.map(p => ({ ...p, buyPrice: 0 })),
+      clients: [],
+      documents: [],
+      projects: [],
+      expenses: [],
+      leads: [],
+      lastSync: null
+    };
+    this.persistPublic();
     this.listeners.forEach(fn => fn(this.state));
+  }
+
+  emit({ sync = true } = {}) {
+    this.persistPublic();
+    this.listeners.forEach(fn => fn(this.state));
+    if (sync && this.authenticated && isSupabaseConfigured()) {
+      this.scheduleAutoPush();
+    }
+  }
+
+  scheduleAutoPush() {
+    clearTimeout(this.syncTimer);
+    this.syncTimer = setTimeout(async () => {
+      try {
+        await this.syncPush({ silent: true });
+      } catch (e) {
+        console.warn('Auto sync warning:', e.message);
+      }
+    }, 650);
+  }
+
+  async deleteRemote(table, id) {
+    if (!this.authenticated || !isSupabaseConfigured() || !id) return;
+    try {
+      await deleteRemoteRecord(table, id);
+    } catch (e) {
+      console.warn(`Remote delete failed (${table}/${id}):`, e.message);
+    }
   }
 
   subscribe(fn) {
@@ -56,10 +133,18 @@ class Store {
     return () => this.listeners.delete(fn);
   }
 
+  /* ---- Language (Public preference) ---- */
+  setLang(lang) {
+    this.state.settings = { ...this.state.settings, lang };
+    localStorage.setItem(LANG_KEY, lang);
+    this.persistPublic();
+    this.listeners.forEach(fn => fn(this.state));
+  }
+
   /* ---- Settings ---- */
   updateSettings(patch) {
     this.state.settings = { ...this.state.settings, ...patch };
-    this.emit();
+    this.emit({ sync: this.authenticated });
   }
 
   /* ---- Products / Dynamic TARIF ---- */
@@ -88,7 +173,8 @@ class Store {
 
   deleteProduct(id) {
     this.state.products = this.state.products.filter(p => p.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('products', id);
   }
 
   bulkAdjustPrices(category, percent) {
@@ -130,7 +216,8 @@ class Store {
 
   deleteClient(id) {
     this.state.clients = this.state.clients.filter(c => c.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('clients', id);
   }
 
   /* ---- Documents (Devis, Facture, BL, Intervention) ---- */
@@ -196,7 +283,8 @@ class Store {
 
   deleteDocument(id) {
     this.state.documents = this.state.documents.filter(d => d.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('documents', id);
   }
 
   convertDocument(sourceId, targetType) {
@@ -250,7 +338,8 @@ class Store {
 
   deleteProject(id) {
     this.state.projects = this.state.projects.filter(x => x.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('projects', id);
   }
 
   /* ---- Expenses ---- */
@@ -274,7 +363,8 @@ class Store {
 
   deleteExpense(id) {
     this.state.expenses = this.state.expenses.filter(x => x.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('expenses', id);
   }
 
   /* ---- Leads (from public devis request form) ---- */
@@ -290,10 +380,13 @@ class Store {
       status: 'nouveau',
       createdAt: new Date().toISOString()
     };
-    this.state.leads.unshift(clean);
-    this.emit();
     if (isSupabaseConfigured()) {
-      try { await pushLeadPublic(clean); } catch (e) { console.warn('Lead cloud push skipped:', e.message); }
+      await pushLeadPublic(clean);
+    }
+    // Only add to in-memory list when signed in as admin
+    if (this.authenticated) {
+      this.state.leads.unshift(clean);
+      this.listeners.forEach(fn => fn(this.state));
     }
     return clean;
   }
@@ -305,7 +398,8 @@ class Store {
 
   deleteLead(id) {
     this.state.leads = this.state.leads.filter(x => x.id !== id);
-    this.emit();
+    this.emit({ sync: false });
+    this.deleteRemote('leads', id);
   }
 
   /* ---- Backup / Reset / Cloud Sync ---- */
@@ -329,22 +423,36 @@ class Store {
     this.emit();
   }
 
-  resetDemo() {
-    const seed = getSeedState();
-    this.state = seed;
-    this.emit();
+  async loadPublicCloud() {
+    if (!isSupabaseConfigured()) return;
+    try {
+      const pub = await pullPublicFromSupabase();
+      if (!pub) return;
+      const currentLang = localStorage.getItem(LANG_KEY) || this.state.settings.lang || DEFAULT_SETTINGS.lang;
+      this.state = {
+        ...this.state,
+        settings: pub.settings ? { ...DEFAULT_SETTINGS, ...pub.settings, lang: currentLang } : this.state.settings,
+        products: pub.products.length ? pub.products : this.state.products
+      };
+      this.persistPublic();
+      this.listeners.forEach(fn => fn(this.state));
+    } catch (e) {
+      console.warn('Public cloud load skipped:', e.message);
+    }
   }
 
-  async syncPush() {
+  async syncPush({ silent = false } = {}) {
     await pushAllToSupabase(this.state);
     this.state.lastSync = new Date().toISOString();
-    this.emit();
+    this.persistPublic();
+    if (!silent) this.listeners.forEach(fn => fn(this.state));
   }
 
   async syncPull() {
     const remote = await pullAllFromSupabase();
+    const currentLang = localStorage.getItem(LANG_KEY) || this.state.settings.lang || DEFAULT_SETTINGS.lang;
     this.state = {
-      settings: remote.settings ? { ...DEFAULT_SETTINGS, ...remote.settings } : this.state.settings,
+      settings: remote.settings ? { ...DEFAULT_SETTINGS, ...remote.settings, lang: currentLang } : this.state.settings,
       products: remote.products.length ? remote.products : this.state.products,
       clients: remote.clients,
       documents: remote.documents,
@@ -353,7 +461,8 @@ class Store {
       leads: remote.leads,
       lastSync: new Date().toISOString()
     };
-    this.emit();
+    this.persistPublic();
+    this.listeners.forEach(fn => fn(this.state));
   }
 }
 

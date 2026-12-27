@@ -1,19 +1,16 @@
 /**
- * Public Showcase & Investor/Funder Portal
- * Presents I SEE YOU TECH, Ayoub's expert leadership, Agadir roadmap,
- * live 80-product catalog, and a live Devis request form.
+ * Public Showcase & Investor/Funder Portal (Mobile-First, Zero Private Data Leak)
  */
 import { CATEGORIES } from './config.js';
 import { esc, fmtMoney } from './utils.js';
 
 export function renderPublicPortal(state, ui) {
-  const { settings, products, projects, documents } = state;
+  const { settings, products } = state;
   const isAr = settings.lang === 'ar';
   const activeCat = ui.pubCategory || 'cameras';
   const search = (ui.pubSearch || '').trim().toLowerCase();
+  const isAuthed = Boolean(ui.supabaseUser);
 
-  const factures = documents.filter(d => d.docType === 'facture');
-  const totalCa = factures.reduce((s, d) => s + Number(d.totalTtc || 0), 0);
   const activeProducts = products.filter(p => p.active !== false);
   const shown = activeProducts.filter(p => {
     const matchCat = activeCat === 'all' || p.category === activeCat;
@@ -31,10 +28,10 @@ export function renderPublicPortal(state, ui) {
   ];
 
   return `
-  <div class="pub-shell">
+  <div class="pub-shell has-mobile-bottom">
     <nav class="pub-nav">
       <div class="pub-nav-inner">
-        <a href="#top" class="flex items-center gap-2">
+        <a href="#top" class="flex items-center gap-2 pub-brand-link">
           <img src="assets/logo-light.png" alt="I SEE YOU TECH" class="pub-logo"/>
         </a>
         <div class="pub-links">
@@ -43,16 +40,27 @@ export function renderPublicPortal(state, ui) {
           <a href="#catalogue">${isAr ? 'الكتالوج' : 'Catalogue'}</a>
           <a href="#contact">${isAr ? 'طلب عرض سعر' : 'Devis gratuit'}</a>
         </div>
-        <div class="flex items-center gap-2">
-          <button class="btn btn-outline btn-sm" data-action="toggle-lang">${isAr ? 'FR' : 'AR'}</button>
-          <button class="btn btn-dark btn-sm" data-action="go-admin">⚙️ ${isAr ? 'لوحة التسيير' : 'Espace Gestion'}</button>
+        <div class="flex items-center gap-2 pub-nav-actions">
+          <button class="btn btn-outline btn-sm" data-action="toggle-lang" aria-label="Language">${isAr ? 'FR' : 'AR'}</button>
+          <button class="btn btn-dark btn-sm pub-admin-btn" data-action="go-admin">
+            <span>${isAuthed ? '⚙️' : '🔐'}</span>
+            <span class="pub-admin-label">${isAr ? 'الإدارة' : 'Admin'}</span>
+          </button>
+          <button class="btn btn-outline btn-sm mobile-menu-btn" data-action="toggle-pub-menu" aria-label="Menu">☰</button>
         </div>
+      </div>
+      <div class="pub-mobile-menu ${ui.pubMenuOpen ? 'open' : ''}">
+        <a href="#services" data-action="close-pub-menu">🛠️ ${isAr ? 'الخدمات' : 'Services'}</a>
+        <a href="#vision" data-action="close-pub-menu">🗺️ ${isAr ? 'خطة المشروع' : 'Feuille de route'}</a>
+        <a href="#catalogue" data-action="close-pub-menu">📦 ${isAr ? 'الكتالوج والأسعار' : 'Catalogue & Tarifs'}</a>
+        <a href="#contact" data-action="close-pub-menu">📩 ${isAr ? 'طلب عرض سعر مجاني' : 'Demander un devis gratuit'}</a>
+        <button class="btn btn-dark" style="width:100%;margin-top:6px;" data-action="go-admin">${isAuthed ? '⚙️' : '🔐'} ${isAr ? 'دخول لوحة الإدارة' : 'Accéder à l’Espace Gestion'}</button>
       </div>
     </nav>
 
     <section class="hero" id="top">
       <div class="container hero-grid">
-        <div>
+        <div class="hero-copy">
           <div class="hero-pill">● ${esc(settings.city)} • ${esc(settings.region)} — ${isAr ? 'بوابة المستثمر والزبناء' : 'Portail Projet & Investisseurs'}</div>
           <h1>${isAr
             ? 'حلول ذكية في <span>المراقبة، الشبكات</span> والطاقة الشمسية بسوس ماسة'
@@ -60,35 +68,37 @@ export function renderPublicPortal(state, ui) {
           <p>${isAr
             ? 'مشروع متعدد الخدمات ينطلق بقوة في كاميرات المراقبة الاحترافية ويتوسع تدريجياً نحو الشبكات، أنظمة الإنذار، والطاقة والضخ الشمسي الفلاحي تحت إدارة تقنية وإدارية منظمة.'
             : 'I SEE YOU TECH démarre avec un cœur de métier rentable en vidéosurveillance (HD/IP/4G solaire) et déploie une offre multi-services évolutive vers les réseaux Wi-Fi Pro, la sécurité électronique et le solaire agricole.'}</p>
-          <div class="flex flex-wrap gap-3">
+          <div class="hero-cta-group">
             <a href="#contact" class="btn btn-primary btn-lg">📩 ${isAr ? 'اطلب Devis مجاني' : 'Demander un devis gratuit'}</a>
-            <button class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.08);color:#FFF;border-color:rgba(255,255,255,0.28);" data-action="print-investor">📊 ${isAr ? 'ملف المستثمر PDF' : 'Dossier Investisseur PDF'}</button>
+            <button class="btn btn-outline btn-lg hero-sec-btn" data-action="${isAuthed ? 'print-investor' : 'go-admin'}">
+              ${isAuthed ? '📊' : '🔐'} ${isAr ? (isAuthed ? 'ملف المستثمر PDF' : 'دخول الإدارة المحمية') : (isAuthed ? 'Dossier Investisseur PDF' : 'Espace Admin sécurisé')}
+            </button>
           </div>
         </div>
         <div class="hero-card">
-          <div class="flex items-center justify-between">
-            <strong style="font-size:14px;letter-spacing:0.6px;color:#FFA25C;text-transform:uppercase;">${isAr ? 'مؤشرات المشروع المباشرة' : 'Indicateurs en Direct'}</strong>
-            <span class="badge badge-orange">LIVE</span>
+          <div class="flex items-center justify-between gap-2">
+            <strong class="hero-card-title">${isAr ? 'مؤشرات العرض المباشرة' : 'Offre & Couverture'}</strong>
+            <span class="badge badge-orange">${isAr ? 'مباشر' : 'LIVE'}</span>
           </div>
           <div class="hero-stats">
             <div class="hero-stat">
               <strong>${activeProducts.length}</strong>
-              <span>${isAr ? 'مرجع ومنتج في الكتالوج' : 'Références catalogue'}</span>
+              <span>${isAr ? 'مرجع ومنتج متوفر' : 'Références catalogue'}</span>
             </div>
             <div class="hero-stat">
               <strong>9</strong>
               <span>${isAr ? 'أقطاب وتصنيفات تقنية' : 'Catégories techniques'}</span>
             </div>
             <div class="hero-stat">
-              <strong>${projects.length}</strong>
-              <span>${isAr ? 'مشاريع مسجّلة' : 'Chantiers suivis'}</span>
+              <strong>12 ${isAr ? 'شهراً' : 'mois'}</strong>
+              <span>${isAr ? 'ضمان على المعدات' : 'Garantie matériel'}</span>
             </div>
             <div class="hero-stat">
-              <strong>${fmtMoney(totalCa, 'DH', false)}</strong>
-              <span>${isAr ? 'حجم الفواتير المسجّلة' : "Chiffre d'affaires facturé"}</span>
+              <strong>24/7</strong>
+              <span>${isAr ? 'مراقبة عبر الهاتف' : 'Suivi smartphone'}</span>
             </div>
           </div>
-          <div style="margin-top:14px;font-size:12.5px;color:#94A3B8;display:flex;align-items:center;justify-content:space-between;">
+          <div class="hero-manager">
             <span>👤 ${esc(settings.managerName)} — ${isAr ? esc(settings.managerRoleAr) : esc(settings.managerRoleFr)}</span>
           </div>
         </div>
@@ -153,18 +163,18 @@ export function renderPublicPortal(state, ui) {
         <div class="leader-box mt-6">
           <div>
             <div class="leader-avatar">${esc((settings.managerName || 'A').charAt(0).toUpperCase())}</div>
-            <h3 style="font-size:24px;font-weight:800;">${esc(settings.managerName)}</h3>
-            <div style="color:#FFA25C;font-weight:700;font-size:14px;margin-top:3px;">${isAr ? esc(settings.managerRoleAr) : esc(settings.managerRoleFr)}</div>
-            <div style="color:#94A3B8;font-size:13px;margin-top:8px;">📍 ${esc(settings.serviceZone)}</div>
+            <h3 style="font-size:22px;font-weight:800;">${esc(settings.managerName)}</h3>
+            <div style="color:#FFA25C;font-weight:700;font-size:13.5px;margin-top:3px;">${isAr ? esc(settings.managerRoleAr) : esc(settings.managerRoleFr)}</div>
+            <div style="color:#94A3B8;font-size:12.5px;margin-top:8px;">📍 ${esc(settings.serviceZone)}</div>
           </div>
           <div>
             <h4 style="font-size:18px;margin-bottom:10px;">${isAr ? 'إدارة شفافة ومنظمة من اليوم الأول' : 'Une gouvernance transparente & digitale'}</h4>
-            <p style="color:#CBD5E1;font-size:14.5px;margin-bottom:18px;">${isAr
-              ? 'يتابع المستثمر أو المموّل أداء المشروع بأرقام حقيقية: الفواتير المؤداة، المصاريف، هامش الربح في كل منتج، وتقدم كل ورش تركيب. كما تتيح المنصة استخراج جميع الوثائق الرسمية (Devis, Facture, BL, Tarif) في ثوانٍ.'
-              : 'Grâce à cet outil sur mesure, chaque devis, facture, dépense, marge et chantier est tracé en temps réel. Les investisseurs disposent à tout moment d’un dossier financier clair et exportable en PDF.'}</p>
-            <div class="flex flex-wrap gap-3">
-              <button class="btn btn-primary" data-action="print-investor">📄 ${isAr ? 'استخراج الدوسييه التنفيذي للمستثمر' : 'Générer le Dossier Investisseur PDF'}</button>
-              <button class="btn btn-outline" style="background:transparent;color:#FFF;border-color:#475569;" data-action="go-admin">🔐 ${isAr ? 'دخول الإدارة' : 'Accéder au Back-Office'}</button>
+            <p style="color:#CBD5E1;font-size:14px;margin-bottom:18px;">${isAr
+              ? 'يتابع المستثمر أو المموّل أداء المشروع بأرقام حقيقية: الفواتير المؤداة، المصاريف، هامش الربح في كل منتج، وتقدم كل ورش تركيب. لوحة الإدارة محمية بحساب خاص عبر Supabase Auth.'
+              : 'Chaque devis, facture, dépense, marge et chantier est tracé en temps réel dans un espace sécurisé par Supabase Auth. Les rapports exécutifs PDF sont réservés à la direction.'}</p>
+            <div class="leader-cta-group">
+              <button class="btn btn-primary" data-action="go-admin">${isAuthed ? '⚙️' : '🔐'} ${isAr ? (isAuthed ? 'لوحة الإدارة' : 'دخول الإدارة المحمية') : (isAuthed ? 'Espace Admin' : 'Connexion Espace Admin')}</button>
+              <a href="#contact" class="btn btn-outline" style="background:transparent;color:#FFF;border-color:#475569;">📩 ${isAr ? 'اطلب الدوسييه الاستثماري' : 'Demander le dossier'}</a>
             </div>
           </div>
         </div>
@@ -176,7 +186,7 @@ export function renderPublicPortal(state, ui) {
         <div class="sec-head">
           <div class="sec-kicker">${isAr ? 'الكتالوج الحي' : 'Catalogue Public'}</div>
           <h2>${isAr ? 'أبرز التجهيزات المتوفرة وأسعارها المرجعية' : 'Équipements disponibles & tarifs indicatifs'}</h2>
-          <p>${isAr ? 'مرتبط مباشرة بقاعدة بيانات التسعيرة — أي تعديل تقوم به من لوحة الإدارة يظهر هنا فوراً.' : 'Synchronisé en direct avec le gestionnaire TARIF de l’administration.'}</p>
+          <p>${isAr ? 'مرتبط مباشرة بقاعدة بيانات التسعيرة — أي تعديل من لوحة الإدارة يظهر هنا فوراً.' : 'Synchronisé en direct avec la base Supabase Cloud.'}</p>
         </div>
 
         <div class="cat-pills">
@@ -184,11 +194,11 @@ export function renderPublicPortal(state, ui) {
           ${CATEGORIES.map(c => `<button class="cat-pill ${activeCat === c.id ? 'active' : ''}" data-pub-cat="${c.id}">${isAr ? esc(c.labelAr) : esc(c.shortFr)}</button>`).join('')}
         </div>
 
-        <div style="max-width:420px;margin:0 auto 24px;">
-          <input class="input" id="pub-search-input" type="search" value="${esc(ui.pubSearch || '')}" placeholder="${isAr ? 'ابحث باسم المنتج أو الماركة أو المرجع...' : 'Rechercher une référence, marque, modèle...'}"/>
+        <div class="pub-search-wrap">
+          <input class="input" id="pub-search-input" type="search" value="${esc(ui.pubSearch || '')}" placeholder="${isAr ? 'ابحث بالاسم أو الماركة أو المرجع...' : 'Rechercher réf., marque, modèle...'}"/>
         </div>
 
-        <div class="grid-4">
+        <div class="grid-4 prod-grid-mobile">
           ${shown.map(p => `
             <div class="pub-prod-card">
               <div class="pub-prod-img">
@@ -197,7 +207,7 @@ export function renderPublicPortal(state, ui) {
               <div class="pub-prod-body">
                 <div class="pub-prod-ref">${esc(p.brand)} • ${esc(p.ref)}</div>
                 <div class="pub-prod-title">${esc(p.designation)}</div>
-                <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
+                <div class="muted pub-prod-specs">${esc(p.specs)}</div>
                 <div class="pub-prod-price">${fmtMoney(p.sellPrice)}</div>
               </div>
             </div>`).join('')}
@@ -211,7 +221,7 @@ export function renderPublicPortal(state, ui) {
         <div class="sec-head">
           <div class="sec-kicker">${isAr ? 'تواصل معنا' : 'Demande de Devis'}</div>
           <h2>${isAr ? 'اطلب معاينة تقنية أو عرض سعر مجاني' : 'Visite technique & devis gratuit'}</h2>
-          <p>${isAr ? 'أرسل طلبك ليظهر مباشرة في لوحة تسيير أيوب لمتابعته بسرعة.' : 'Votre demande est enregistrée directement dans l’espace de gestion pour une réponse rapide.'}</p>
+          <p>${isAr ? 'أرسل طلبك ليظهر مباشرة في لوحة تسيير أيوب لمتابعته بسرعة.' : 'Votre demande est enregistrée directement dans Supabase pour une réponse rapide.'}</p>
         </div>
         <div class="card">
           <form id="public-lead-form" class="form-grid">
@@ -221,7 +231,7 @@ export function renderPublicPortal(state, ui) {
             </div>
             <div class="field">
               <label>${isAr ? 'رقم الهاتف / واتساب *' : 'Téléphone / WhatsApp *'}</label>
-              <input class="input" dir="ltr" name="phone" required placeholder="+212 6 XX XX XX XX"/>
+              <input class="input" dir="ltr" type="tel" name="phone" required placeholder="+212 6 XX XX XX XX"/>
             </div>
             <div class="field">
               <label>${isAr ? 'المدينة / المنطقة' : 'Ville / Zone'}</label>
@@ -238,7 +248,7 @@ export function renderPublicPortal(state, ui) {
                 <option>Maintenance / SAV</option>
               </select>
             </div>
-            <div class="field">
+            <div class="field col-span-full">
               <label>${isAr ? 'نوع المكان' : 'Type de lieu'}</label>
               <select class="select" name="placeType">
                 <option>Commerce / Café / Hôtel</option>
@@ -252,7 +262,7 @@ export function renderPublicPortal(state, ui) {
               <label>${isAr ? 'تفاصيل الطلب' : 'Détails de votre besoin'}</label>
               <textarea class="textarea" name="message" placeholder="${isAr ? 'عدد الكاميرات التقريبي أو المساحة أو أي ملاحظة...' : 'Ex: Besoin de 6 caméras extérieures + enregistreur...' }"></textarea>
             </div>
-            <div class="col-span-full flex justify-between items-center flex-wrap gap-3">
+            <div class="col-span-full lead-submit-row">
               <span class="muted" style="font-size:13px;">📞 <span class="ltr-num">${esc(settings.phone)}</span> • ${esc(settings.email)}</span>
               <button type="submit" class="btn btn-primary btn-lg">📩 ${isAr ? 'إرسال طلب العرض' : 'Envoyer la demande'}</button>
             </div>
@@ -268,9 +278,17 @@ export function renderPublicPortal(state, ui) {
           <div style="font-size:12px;margin-top:4px;">${esc(settings.address)} • <span class="ltr-num">${esc(settings.phone)}</span></div>
         </div>
         <div style="font-size:12px;">
-          ${isAr ? 'مُستضاف مجاناً على Cloudflare Pages + Supabase' : 'Propulsé gratuitement par Cloudflare Pages + Supabase'} • <button style="background:none;border:none;color:#FFA25C;cursor:pointer;font-weight:700;" data-action="go-admin">${isAr ? 'الإدارة' : 'Admin'}</button>
+          ${isAr ? 'مُستضاف مجاناً على Cloudflare + Supabase' : 'Propulsé par Cloudflare + Supabase'} • <button style="background:none;border:none;color:#FFA25C;cursor:pointer;font-weight:700;" data-action="go-admin">${isAuthed ? '⚙️' : '🔐'} ${isAr ? 'الإدارة' : 'Admin'}</button>
         </div>
       </div>
     </footer>
+
+    <nav class="mobile-bottom-nav no-print" aria-label="Navigation mobile">
+      <a href="#top"><span>🏠</span><small>${isAr ? 'الرئيسية' : 'Accueil'}</small></a>
+      <a href="#services"><span>🛠️</span><small>${isAr ? 'الخدمات' : 'Services'}</small></a>
+      <a href="#catalogue"><span>📦</span><small>${isAr ? 'الكتالوج' : 'Catalogue'}</small></a>
+      <a href="#contact"><span>📩</span><small>${isAr ? 'عرض سعر' : 'Devis'}</small></a>
+      <button data-action="go-admin"><span>${isAuthed ? '⚙️' : '🔐'}</span><small>${isAr ? 'الإدارة' : 'Admin'}</small></button>
+    </nav>
   </div>`;
 }

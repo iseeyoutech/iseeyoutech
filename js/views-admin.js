@@ -1,18 +1,81 @@
 /**
- * Admin Back-Office Views for I SEE YOU TECH (Ayoub's Management Cockpit)
+ * Admin Back-Office Views for I SEE YOU TECH (Supabase Auth Protected + Mobile-First)
  */
 import { CATEGORIES, CATEGORY_MAP } from './config.js';
 import { esc, fmtMoney, fmtDate, marginPercent, statusBadge, whatsappLink } from './utils.js';
 import { getSupabaseCreds, isSupabaseConfigured } from './supabase-client.js';
 
+export function renderAdminLogin(state, ui) {
+  const { settings } = state;
+  const isAr = settings.lang === 'ar';
+  const checking = Boolean(ui.authChecking);
+  const submitting = Boolean(ui.authSubmitting);
+  const errMsg = ui.authError || '';
+
+  return `
+  <div class="auth-screen">
+    <div class="auth-topbar">
+      <button class="btn btn-outline btn-sm auth-back-btn" data-action="go-public">← ${isAr ? 'العودة للموقع' : 'Retour au site'}</button>
+      <button class="btn btn-outline btn-sm auth-back-btn" data-action="toggle-lang">${isAr ? 'FR' : 'AR'}</button>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-logo-wrap">
+        <img src="assets/logo-light.png" alt="I SEE YOU TECH"/>
+      </div>
+      <div class="auth-lock-pill">🔐 ${isAr ? 'بوابة إدارة محمية بـ Supabase Auth' : 'Accès sécurisé par Supabase Auth'}</div>
+      <h1>${isAr ? 'تسجيل دخول الإدارة' : 'Connexion Administration'}</h1>
+      <p class="auth-sub">${isAr
+        ? 'أدخل البريد الإلكتروني وكلمة المرور المسجلين في حساب Supabase للوصول إلى لوحة التسيير والوثائق.'
+        : 'Utilisez votre email et mot de passe Supabase pour accéder à la gestion (Devis, Factures, Tarif, Clients).'}</p>
+
+      ${checking ? `
+        <div class="auth-loading">
+          <div class="spinner"></div>
+          <span>${isAr ? 'جاري التحقق من الجلسة...' : 'Vérification de la session...'}</span>
+        </div>
+      ` : `
+        ${errMsg ? `<div class="auth-error" role="alert">⚠️ ${esc(errMsg)}</div>` : ''}
+        <form id="supabase-login-form" class="auth-form" autocomplete="on">
+          <div class="field">
+            <label for="login-email">${isAr ? 'البريد الإلكتروني (Email)' : 'Email administrateur'}</label>
+            <input class="input" id="login-email" dir="ltr" type="email" name="email" autocomplete="username" inputmode="email" required value="${esc(ui.authLastEmail || '')}" placeholder="email@domaine.com"/>
+          </div>
+          <div class="field">
+            <label for="login-password">${isAr ? 'كلمة المرور' : 'Mot de passe'}</label>
+            <div class="pwd-wrap">
+              <input class="input" id="login-password" type="password" name="password" autocomplete="current-password" required placeholder="••••••••"/>
+              <button type="button" class="pwd-toggle" data-action="toggle-pwd" data-target="login-password" aria-label="${isAr ? 'إظهار أو إخفاء كلمة المرور' : 'Afficher / masquer'}">👁️</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg" style="width:100%;" ${submitting ? 'disabled' : ''}>
+            ${submitting
+              ? (isAr ? '⏳ جاري تسجيل الدخول...' : '⏳ Connexion en cours...')
+              : (isAr ? '🔓 دخول لوحة التسيير' : '🔓 Se connecter à l’Administration')}
+          </button>
+        </form>
+      `}
+
+      <div class="auth-foot-note">
+        🛡️ ${isAr ? 'الجلسة مشفّرة ومحميّة بسياسات RLS على Supabase Cloud.' : 'Session chiffrée & protégée par les règles RLS Supabase Cloud.'}
+      </div>
+    </div>
+  </div>`;
+}
+
 export function renderAdminShell(state, ui) {
+  // HARD AUTH GUARD: never render admin cockpit without a verified Supabase session
+  if (!ui.supabaseUser) {
+    return renderAdminLogin(state, ui);
+  }
+
   const { settings, products, documents, leads } = state;
   const isAr = settings.lang === 'ar';
   const tab = ui.adminTab || 'dashboard';
   const newLeads = leads.filter(l => l.status === 'nouveau').length;
   const devisCount = documents.filter(d => d.docType === 'devis').length;
   const facCount = documents.filter(d => d.docType === 'facture').length;
-  const cloudOk = isSupabaseConfigured();
+  const userEmail = ui.supabaseUser.email || '';
 
   const navItems = [
     { sec: isAr ? 'النظرة العامة' : 'Vue globale' },
@@ -35,15 +98,15 @@ export function renderAdminShell(state, ui) {
   const titles = {
     dashboard: isAr ? 'لوحة القيادة' : 'Tableau de bord',
     investor:  isAr ? 'ملف المستثمر والمموّل' : 'Dossier Investisseur',
-    tarif:     isAr ? 'إدارة التسعيرة المتطورة والمخزون' : 'Tarif Dynamique & Stock',
-    devis:     isAr ? 'عروض الأسعار (Devis)' : 'Gestion des Devis',
-    factures:  isAr ? 'الفواتير (Factures)' : 'Gestion des Factures',
-    bl:        isAr ? 'وصولات التسليم والتدخلات' : "Bons de Livraison & Interventions",
+    tarif:     isAr ? 'التسعيرة والمخزون' : 'Tarif & Stock',
+    devis:     isAr ? 'عروض الأسعار (Devis)' : 'Devis',
+    factures:  isAr ? 'الفواتير (Factures)' : 'Factures',
+    bl:        isAr ? 'التسليم والتدخلات' : 'BL & Interventions',
     clients:   isAr ? 'الزبناء والموردون' : 'Clients & Fournisseurs',
     projects:  isAr ? 'المشاريع والأوراش' : 'Chantiers & Projets',
-    expenses:  isAr ? 'المصاريف والتدفق المالي' : 'Dépenses & Caisse',
-    leads:     isAr ? 'طلبات عروض الأسعار الواردة' : 'Demandes de Devis (Leads)',
-    settings:  isAr ? 'إعدادات الشركة و Supabase Cloud' : 'Paramètres & Supabase Cloud'
+    expenses:  isAr ? 'المصاريف والصندوق' : 'Dépenses & Caisse',
+    leads:     isAr ? 'طلبات الزبناء' : 'Demandes Devis',
+    settings:  isAr ? 'الإعدادات و Supabase' : 'Paramètres & Cloud'
   };
 
   let bodyHtml = '';
@@ -60,11 +123,13 @@ export function renderAdminShell(state, ui) {
   else if (tab === 'settings') bodyHtml = renderSettingsTab(state, ui, isAr);
 
   return `
-  <div class="admin-shell">
+  <div class="admin-shell has-mobile-bottom">
+    <div class="sidebar-backdrop ${ui.sidebarOpen ? 'open' : ''}" data-action="close-sidebar"></div>
+
     <aside class="sidebar ${ui.sidebarOpen ? 'open' : ''}" id="admin-sidebar">
       <div class="sb-brand">
         <img src="assets/logo-light.png" alt="I SEE YOU TECH" style="background:#FFF;padding:4px 8px;border-radius:6px;height:32px;"/>
-        <button class="btn btn-ghost btn-sm mobile-menu-btn" style="color:#FFF;" data-action="close-sidebar">✕</button>
+        <button class="btn btn-ghost btn-sm mobile-menu-btn" style="color:#FFF;" data-action="close-sidebar" aria-label="Fermer">✕</button>
       </div>
       <nav class="sb-nav">
         ${navItems.map(n => n.sec
@@ -77,28 +142,41 @@ export function renderAdminShell(state, ui) {
         ).join('')}
       </nav>
       <div class="sb-footer">
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
-          <span style="width:8px;height:8px;border-radius:50%;background:${cloudOk ? '#22C55E' : '#F59E0B'};"></span>
-          <span>${cloudOk ? (isAr ? 'مرتبط بـ Supabase' : 'Supabase configuré') : (isAr ? 'وضع محلي (Local)' : 'Mode Local (navigateur)')}</span>
+        <div class="sb-user">
+          <span class="status-dot-on"></span>
+          <span class="sb-user-email" title="${esc(userEmail)}">${esc(userEmail)}</span>
         </div>
-        <button class="btn btn-outline btn-sm" style="width:100%;background:transparent;color:#E2E8F0;border-color:#334155;" data-action="go-public">← ${isAr ? 'الواجهة العامة' : 'Voir le Portail Public'}</button>
+        <div class="flex gap-2" style="margin-bottom:8px;">
+          <button class="btn btn-outline btn-sm" style="flex:1;background:transparent;color:#E2E8F0;border-color:#334155;" data-action="sync-pull">↓ ${isAr ? 'تحديث' : 'Sync'}</button>
+          <button class="btn btn-danger btn-sm" style="flex:1;" data-action="sb-logout">🚪 ${isAr ? 'خروج' : 'Sortir'}</button>
+        </div>
+        <button class="btn btn-outline btn-sm" style="width:100%;background:transparent;color:#E2E8F0;border-color:#334155;" data-action="go-public">← ${isAr ? 'الواجهة العامة' : 'Portail Public'}</button>
       </div>
     </aside>
 
     <div class="admin-main">
       <header class="admin-topbar">
-        <div class="flex items-center gap-3">
-          <button class="btn btn-outline btn-sm mobile-menu-btn" data-action="open-sidebar">☰</button>
+        <div class="flex items-center gap-2 topbar-left">
+          <button class="btn btn-outline btn-sm mobile-menu-btn" data-action="open-sidebar" aria-label="Menu">☰</button>
           <h1>${titles[tab] || 'Dashboard'}</h1>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 topbar-actions">
           <button class="btn btn-outline btn-sm" data-action="toggle-lang">${isAr ? 'FR' : 'AR'}</button>
-          <button class="btn btn-outline btn-sm" data-action="new-doc" data-doc-type="devis">+ Devis</button>
-          <button class="btn btn-primary btn-sm" data-action="new-doc" data-doc-type="facture">+ Facture</button>
+          <button class="btn btn-outline btn-sm hide-xs" data-action="new-doc" data-doc-type="devis">+ Devis</button>
+          <button class="btn btn-primary btn-sm" data-action="new-doc" data-doc-type="facture">+ <span class="hide-xxs">${isAr ? 'فاتورة' : 'Facture'}</span></button>
+          <button class="btn btn-ghost btn-sm hide-xs" data-action="sb-logout" title="${isAr ? 'تسجيل الخروج' : 'Déconnexion'}">🚪</button>
         </div>
       </header>
       <main class="admin-content">${bodyHtml}</main>
     </div>
+
+    <nav class="mobile-bottom-nav admin-bottom-nav no-print" aria-label="Navigation admin mobile">
+      <button class="${tab === 'dashboard' ? 'active' : ''}" data-admin-tab="dashboard"><span>📊</span><small>${isAr ? 'الرئيسية' : 'Accueil'}</small></button>
+      <button class="${tab === 'tarif' ? 'active' : ''}" data-admin-tab="tarif"><span>🏷️</span><small>${isAr ? 'التسعيرة' : 'Tarif'}</small></button>
+      <button class="${tab === 'devis' ? 'active' : ''}" data-admin-tab="devis"><span>📝</span><small>Devis</small></button>
+      <button class="${tab === 'factures' ? 'active' : ''}" data-admin-tab="factures"><span>🧾</span><small>${isAr ? 'الفواتير' : 'Factures'}</small></button>
+      <button class="${ui.sidebarOpen ? 'active' : ''}" data-action="open-sidebar"><span>☰</span><small>${isAr ? 'المزيد' : 'Plus'}</small></button>
+    </nav>
   </div>`;
 }
 
@@ -131,31 +209,31 @@ function renderDashboard(state, isAr) {
     <div class="kpi-card" style="--kpi-color:#FD6A02;">
       <div class="kpi-label">${isAr ? 'رقم المعاملات (الفواتير)' : 'CA Facturé (TTC)'}</div>
       <div class="kpi-val">${fmtMoney(caFacture, 'DH', false)}</div>
-      <div class="kpi-sub">${factures.length} ${isAr ? 'فاتورة' : 'factures'} • ${isAr ? 'متبقي:' : 'Reste:'} ${fmtMoney(reste, 'DH', false)}</div>
+      <div class="kpi-sub">${factures.length} ${isAr ? 'فاتورة' : 'factures'} • ${isAr ? 'متبقي:' : 'Reste:'} <span class="ltr-num">${fmtMoney(reste, 'DH', false)}</span></div>
     </div>
     <div class="kpi-card" style="--kpi-color:#059669;">
       <div class="kpi-label">${isAr ? 'المقبوضات الفعلية' : 'Encaissé'}</div>
       <div class="kpi-val text-success">${fmtMoney(encaisse, 'DH', false)}</div>
-      <div class="kpi-sub">${isAr ? 'الربح الصافي بالصندوق:' : 'Solde net:'} <strong>${fmtMoney(netCash, 'DH', false)}</strong></div>
+      <div class="kpi-sub">${isAr ? 'الصافي بالصندوق:' : 'Solde net:'} <strong class="ltr-num">${fmtMoney(netCash, 'DH', false)}</strong></div>
     </div>
     <div class="kpi-card" style="--kpi-color:#2563EB;">
       <div class="kpi-label">${isAr ? 'عروض الأسعار النشطة' : 'Pipeline Devis'}</div>
       <div class="kpi-val">${fmtMoney(pipeline, 'DH', false)}</div>
-      <div class="kpi-sub">${devis.length} devis • ${leads.filter(l => l.status === 'nouveau').length} ${isAr ? 'طلبات جديدة' : 'demandes nouvelles'}</div>
+      <div class="kpi-sub">${devis.length} devis • ${leads.filter(l => l.status === 'nouveau').length} ${isAr ? 'طلبات جديدة' : 'nouveaux'}</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#DC2626;">
       <div class="kpi-label">${isAr ? 'المصاريف المسجلة' : 'Dépenses Totales'}</div>
       <div class="kpi-val text-danger">${fmtMoney(totalExp, 'DH', false)}</div>
-      <div class="kpi-sub">${isAr ? 'متوسط هامش الربح:' : 'Marge moy. tarif:'} <strong>${avgMargin.toFixed(1)}%</strong></div>
+      <div class="kpi-sub">${isAr ? 'متوسط الهامش:' : 'Marge moy.:'} <strong>${avgMargin.toFixed(1)}%</strong></div>
     </div>
   </div>
 
-  <div class="flex gap-2 flex-wrap mb-4">
-    <button class="btn btn-primary" data-action="new-doc" data-doc-type="devis">+ ${isAr ? 'إنشاء Devis جديد' : 'Nouveau Devis'}</button>
-    <button class="btn btn-dark" data-action="new-doc" data-doc-type="facture">+ ${isAr ? 'إنشاء Facture جديدة' : 'Nouvelle Facture'}</button>
-    <button class="btn btn-outline" data-action="new-product">+ ${isAr ? 'إضافة منتج في Tarif' : 'Ajouter au Tarif'}</button>
-    <button class="btn btn-outline" data-action="print-tarif" data-cat="cameras">🖨️ ${isAr ? 'طباعة Tarif الكاميرات' : 'Imprimer Tarif Caméras'}</button>
-    <button class="btn btn-outline" data-action="print-investor">💼 ${isAr ? 'ملف المستثمر PDF' : 'Dossier Investisseur PDF'}</button>
+  <div class="quick-actions-grid mb-4">
+    <button class="btn btn-primary" data-action="new-doc" data-doc-type="devis">+ ${isAr ? 'Devis جديد' : 'Nouveau Devis'}</button>
+    <button class="btn btn-dark" data-action="new-doc" data-doc-type="facture">+ ${isAr ? 'Facture جديدة' : 'Nouvelle Facture'}</button>
+    <button class="btn btn-outline" data-action="new-product">+ ${isAr ? 'منتج في Tarif' : 'Ajouter au Tarif'}</button>
+    <button class="btn btn-outline" data-action="print-tarif" data-cat="cameras">🖨️ ${isAr ? 'Tarif الكاميرات' : 'Tarif Caméras'}</button>
+    <button class="btn btn-outline" data-action="print-investor">💼 ${isAr ? 'ملف المستثمر' : 'Dossier Investisseur'}</button>
   </div>
 
   <div class="form-grid" style="align-items:start;">
@@ -164,36 +242,36 @@ function renderDashboard(state, isAr) {
         <span>${isAr ? 'آخر الوثائق التجارية' : 'Derniers Documents'}</span>
         <button class="btn btn-ghost btn-sm" data-admin-tab="factures">${isAr ? 'عرض الكل' : 'Tout voir →'}</button>
       </div>
-      <div class="table-wrap" style="border:none;">
-        <table class="data-table" style="min-width:460px;">
+      <div class="table-wrap mobile-cards-wrap" style="border:none;">
+        <table class="data-table mobile-cards" style="min-width:440px;">
           <thead><tr><th>N°</th><th>Client</th><th>Total</th><th>Statut</th><th></th></tr></thead>
           <tbody>
             ${recentDocs.map(d => `
               <tr>
-                <td><strong>${esc(d.docNumber)}</strong><div class="muted" style="font-size:11px;">${fmtDate(d.issueDate)}</div></td>
-                <td>${esc(d.clientSnapshot?.name || '—')}</td>
-                <td><strong>${fmtMoney(d.totalTtc, 'DH', false)}</strong></td>
-                <td>${statusBadge(d.status, settings.lang)}</td>
-                <td class="tr"><button class="btn btn-outline btn-sm" data-action="print-doc" data-id="${d.id}">PDF</button></td>
-              </tr>`).join('')}
+                <td data-label="${isAr ? 'الرقم' : 'N°'}"><strong class="ltr-num">${esc(d.docNumber)}</strong><div class="muted" style="font-size:11px;">${fmtDate(d.issueDate)}</div></td>
+                <td data-label="Client">${esc(d.clientSnapshot?.name || '—')}</td>
+                <td data-label="Total"><strong class="ltr-num">${fmtMoney(d.totalTtc, 'DH', false)}</strong></td>
+                <td data-label="Statut">${statusBadge(d.status, settings.lang)}</td>
+                <td data-label="Action" class="tr card-actions"><button class="btn btn-outline btn-sm" data-action="print-doc" data-id="${d.id}">🖨️ PDF</button></td>
+              </tr>`).join('') || `<tr><td colspan="5" class="tc muted" style="padding:18px;">${isAr ? 'لا توجد وثائق بعد' : 'Aucun document'}</td></tr>`}
           </tbody>
         </table>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title"><span>${isAr ? 'توزيع منتجات التسعيرة (9 فئات)' : 'Catalogue par Catégorie'}</span><span class="badge badge-orange">${products.length} réf.</span></div>
+      <div class="card-title"><span>${isAr ? 'توزيع منتجات التسعيرة' : 'Catalogue par Catégorie'}</span><span class="badge badge-orange">${products.length} réf.</span></div>
       <div class="bar-chart">
         ${catCounts.map(c => `
           <div class="bar-row">
             <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.label)}</span>
             <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.count / maxCat) * 100)}%;background:${c.color};"></div></div>
-            <span class="tr muted"><strong>${c.count}</strong> réf.</span>
+            <span class="tr muted"><strong>${c.count}</strong></span>
           </div>`).join('')}
       </div>
       ${lowStock.length ? `
       <div style="margin-top:16px;padding:10px 12px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:12.5px;">
-        <strong>⚠️ ${isAr ? `تنبيه مخزون منخفض (${lowStock.length} منتج)` : `Stock faible (${lowStock.length} réf.)`} :</strong>
+        <strong>⚠️ ${isAr ? `تنبيه مخزون منخفض (${lowStock.length})` : `Stock faible (${lowStock.length})`} :</strong>
         ${lowStock.slice(0, 4).map(p => esc(p.ref)).join(', ')}${lowStock.length > 4 ? '...' : ''}
       </div>` : ''}
     </div>
@@ -221,7 +299,7 @@ function renderDashboard(state, isAr) {
 }
 
 function renderTarifTab(state, ui, isAr) {
-  const { products, settings } = state;
+  const { products } = state;
   const cat = ui.tarifCat || 'all';
   const q = (ui.tarifSearch || '').trim().toLowerCase();
   const filtered = products.filter(p => {
@@ -232,24 +310,24 @@ function renderTarifTab(state, ui, isAr) {
 
   return `
   <div class="card mb-4">
-    <div class="flex flex-wrap justify-between items-center gap-3">
-      <div class="flex flex-wrap gap-2 items-center" style="flex:1;min-width:260px;">
-        <select class="select" id="tarif-cat-filter" style="max-width:250px;">
+    <div class="toolbar-stack">
+      <div class="toolbar-filters">
+        <select class="select" id="tarif-cat-filter">
           <option value="all" ${cat === 'all' ? 'selected' : ''}>${isAr ? 'جميع الفئات' : 'Toutes catégories'} (${products.length})</option>
           ${CATEGORIES.map(c => `<option value="${c.id}" ${cat === c.id ? 'selected' : ''}>${isAr ? c.labelAr : c.labelFr} (${products.filter(p => p.category === c.id).length})</option>`).join('')}
         </select>
-        <input class="input" id="tarif-search-input" type="search" value="${esc(ui.tarifSearch || '')}" placeholder="${isAr ? 'بحث بالمرجع أو الاسم أو الماركة...' : 'Rechercher réf., désignation, marque...'}" style="max-width:290px;"/>
+        <input class="input" id="tarif-search-input" type="search" value="${esc(ui.tarifSearch || '')}" placeholder="${isAr ? 'بحث بالمرجع أو الاسم أو الماركة...' : 'Rechercher réf., désignation, marque...'}"/>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn btn-outline btn-sm" data-action="bulk-price">±% ${isAr ? 'تعديل الأسعار بالجملة' : 'Ajuster prix (%)'}</button>
-        <button class="btn btn-dark btn-sm" data-action="print-tarif" data-cat="${esc(cat)}">🖨️ ${isAr ? 'تصدير Tarif PDF بالصور' : 'Exporter Tarif PDF'}</button>
-        <button class="btn btn-primary btn-sm" data-action="new-product">+ ${isAr ? 'منتج جديد' : 'Nouveau Produit'}</button>
+      <div class="toolbar-btns">
+        <button class="btn btn-outline btn-sm" data-action="bulk-price">±% ${isAr ? 'تعديل بالجملة' : 'Ajuster (%)'}</button>
+        <button class="btn btn-dark btn-sm" data-action="print-tarif" data-cat="${esc(cat)}">🖨️ ${isAr ? 'Tarif PDF' : 'Tarif PDF'}</button>
+        <button class="btn btn-primary btn-sm" data-action="new-product">+ ${isAr ? 'منتج جديد' : 'Nouveau'}</button>
       </div>
     </div>
   </div>
 
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead>
         <tr>
           <th style="width:62px;">Photo</th>
@@ -270,21 +348,21 @@ function renderTarifTab(state, ui, isAr) {
           const low = Number(p.stock) <= Number(p.minStock ?? 2);
           return `
             <tr>
-              <td>${p.image ? `<img src="${esc(p.image)}" class="prod-thumb" alt="${esc(p.ref)}" loading="lazy"/>` : '<div class="prod-thumb flex items-center justify-center muted">—</div>'}</td>
-              <td><strong>${esc(p.ref)}</strong><div class="muted" style="font-size:11px;">${esc(p.brand)}</div></td>
-              <td>
+              <td data-label="Photo" class="card-img-cell">${p.image ? `<img src="${esc(p.image)}" class="prod-thumb" alt="${esc(p.ref)}" loading="lazy"/>` : '<div class="prod-thumb flex items-center justify-center muted">—</div>'}</td>
+              <td data-label="${isAr ? 'المرجع' : 'Réf.'}"><strong>${esc(p.ref)}</strong><div class="muted" style="font-size:11px;">${esc(p.brand)}</div></td>
+              <td data-label="${isAr ? 'المنتج' : 'Produit'}">
                 <div style="font-weight:700;">${esc(p.designation)}</div>
                 <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
                 <span class="badge badge-slate" style="margin-top:4px;font-size:10px;">${esc(catInfo ? (isAr ? catInfo.labelAr : catInfo.shortFr) : p.category)}</span>
               </td>
-              <td class="tr muted">${fmtMoney(p.buyPrice, 'DH', false)}</td>
-              <td class="tr"><strong style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>
-              <td class="tc">
+              <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted">${fmtMoney(p.buyPrice, 'DH', false)}</td>
+              <td data-label="${isAr ? 'البيع' : 'Vente'}" class="tr"><strong style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>
+              <td data-label="${isAr ? 'الهامش' : 'Marge'}" class="tc">
                 <span class="badge ${mg >= 20 ? 'badge-green' : 'badge-amber'}">${mg.toFixed(0)}%</span>
                 <div class="muted" style="font-size:10.5px;">+${fmtMoney(profit, '', false)} DH</div>
               </td>
-              <td class="tc"><span class="badge ${low ? 'badge-red' : 'badge-slate'}">${p.stock}</span></td>
-              <td class="tr" style="white-space:nowrap;">
+              <td data-label="${isAr ? 'المخزون' : 'Stock'}" class="tc"><span class="badge ${low ? 'badge-red' : 'badge-slate'}">${p.stock}</span></td>
+              <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
                 <button class="btn btn-outline btn-sm" data-action="edit-product" data-id="${p.id}">✏️</button>
                 <button class="btn btn-danger btn-sm" data-action="delete-product" data-id="${p.id}">🗑️</button>
               </td>
@@ -296,7 +374,7 @@ function renderTarifTab(state, ui, isAr) {
 }
 
 function renderDocsTab(state, ui, docType, isAr) {
-  const { documents, settings } = state;
+  const { documents } = state;
   const list = documents.filter(d => d.docType === docType);
   const label = docType === 'facture' ? 'Facture' : 'Devis';
 
@@ -305,13 +383,13 @@ function renderDocsTab(state, ui, docType, isAr) {
     <p class="muted" style="font-size:13.5px;">
       ${docType === 'devis'
         ? (isAr ? 'أنشئ عروض الأسعار انطلاقاً من كتالوج Tarif وحوّلها إلى Facture بضغطة واحدة.' : 'Créez des devis liés à votre Tarif et convertissez-les en Facture en un clic.')
-        : (isAr ? 'فواتير رسمية بالمبلغ بالحروف (Montant en lettres) ومعرّفات ICE/RC/IF.' : 'Factures conformes Maroc (ICE, TVA 20%/0%, Montant en lettres & suivi paiements).')}
+        : (isAr ? 'فواتير رسمية بالمبلغ بالحروف ومعرّفات ICE/RC/IF.' : 'Factures conformes Maroc (ICE, TVA 20%/0%, Montant en lettres).')}
     </p>
     <button class="btn btn-primary" data-action="new-doc" data-doc-type="${docType}">+ ${isAr ? `إنشاء ${label}` : `Nouveau ${label}`}</button>
   </div>
 
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead>
         <tr>
           <th>N°</th>
@@ -328,23 +406,23 @@ function renderDocsTab(state, ui, docType, isAr) {
           const rem = Math.max(0, Number(d.totalTtc || 0) - Number(d.paidAmount || 0));
           return `
             <tr>
-              <td><strong>${esc(d.docNumber)}</strong><div class="muted" style="font-size:11px;">${d.items.length} ligne(s)</div></td>
-              <td>${fmtDate(d.issueDate)}</td>
-              <td><strong>${esc(d.clientSnapshot?.name || '—')}</strong><div class="muted" style="font-size:11.5px;">${esc(d.clientSnapshot?.city || '')}</div></td>
-              <td class="tr"><strong>${fmtMoney(d.totalTtc)}</strong></td>
-              ${docType === 'facture' ? `<td class="tr"><span class="text-success" style="font-weight:700;">${fmtMoney(d.paidAmount, '', false)}</span><div class="muted" style="font-size:11px;">Reste: ${fmtMoney(rem, 'DH', false)}</div></td>` : ''}
-              <td>
-                <select class="select" style="padding:4px 8px;font-size:12px;width:auto;" data-action="doc-status" data-id="${d.id}">
+              <td data-label="${isAr ? 'الرقم' : 'N°'}"><strong>${esc(d.docNumber)}</strong><div class="muted" style="font-size:11px;">${d.items.length} ligne(s)</div></td>
+              <td data-label="${isAr ? 'التاريخ' : 'Date'}">${fmtDate(d.issueDate)}</td>
+              <td data-label="${isAr ? 'الزبون' : 'Client'}"><strong>${esc(d.clientSnapshot?.name || '—')}</strong><div class="muted" style="font-size:11.5px;">${esc(d.clientSnapshot?.city || '')}</div></td>
+              <td data-label="Total" class="tr"><strong class="ltr-num">${fmtMoney(d.totalTtc)}</strong></td>
+              ${docType === 'facture' ? `<td data-label="${isAr ? 'المدفوع' : 'Payé / Reste'}" class="tr"><span class="text-success" style="font-weight:700;">${fmtMoney(d.paidAmount, '', false)}</span><div class="muted" style="font-size:11px;">Reste: ${fmtMoney(rem, 'DH', false)}</div></td>` : ''}
+              <td data-label="${isAr ? 'الحالة' : 'Statut'}">
+                <select class="select" style="padding:5px 8px;font-size:12.5px;width:auto;" data-action="doc-status" data-id="${d.id}">
                   ${(docType === 'devis'
                     ? [['brouillon','Brouillon'],['envoye','Envoyé'],['accepte','Accepté'],['refuse','Refusé']]
                     : [['en_attente','En attente'],['partielle','Partielle'],['payee','Payée'],['en_retard','En retard']]
                   ).map(([v, l]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${l}</option>`).join('')}
                 </select>
               </td>
-              <td class="tr" style="white-space:nowrap;">
+              <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
                 <button class="btn btn-dark btn-sm" data-action="print-doc" data-id="${d.id}" title="PDF">🖨️ PDF</button>
-                ${docType === 'devis' ? `<button class="btn btn-success btn-sm" data-action="convert-doc" data-id="${d.id}" data-target="facture" title="Convertir en Facture">→ Facture</button>` : ''}
-                <button class="btn btn-outline btn-sm" data-action="convert-doc" data-id="${d.id}" data-target="bl" title="Bon de Livraison">→ BL</button>
+                ${docType === 'devis' ? `<button class="btn btn-success btn-sm" data-action="convert-doc" data-id="${d.id}" data-target="facture">→ Facture</button>` : ''}
+                <button class="btn btn-outline btn-sm" data-action="convert-doc" data-id="${d.id}" data-target="bl">→ BL</button>
                 <button class="btn btn-outline btn-sm" data-action="edit-doc" data-id="${d.id}">✏️</button>
                 <button class="btn btn-danger btn-sm" data-action="delete-doc" data-id="${d.id}">🗑️</button>
               </td>
@@ -360,23 +438,23 @@ function renderBlTab(state, ui, isAr) {
   return `
   <div class="flex justify-between items-center flex-wrap gap-3 mb-4">
     <p class="muted" style="font-size:13.5px;">${isAr ? 'وصولات تسليم المعدات (BL) واستمارات التدخل والمعاينة التقنية.' : 'Bons de livraison matériel & fiches d’intervention / visite technique.'}</p>
-    <div class="flex gap-2">
+    <div class="flex gap-2 flex-wrap">
       <button class="btn btn-primary btn-sm" data-action="new-doc" data-doc-type="bl">+ Bon de Livraison</button>
       <button class="btn btn-dark btn-sm" data-action="new-doc" data-doc-type="intervention">+ Fiche Intervention</button>
     </div>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead><tr><th>N°</th><th>Type</th><th>Date</th><th>Client</th><th>Articles</th><th class="tr">Actions</th></tr></thead>
       <tbody>
         ${list.map(d => `
           <tr>
-            <td><strong>${esc(d.docNumber)}</strong></td>
-            <td><span class="badge ${d.docType === 'bl' ? 'badge-green' : 'badge-blue'}">${d.docType === 'bl' ? 'BL' : 'Intervention'}</span></td>
-            <td>${fmtDate(d.issueDate)}</td>
-            <td>${esc(d.clientSnapshot?.name || '—')}</td>
-            <td>${d.items.length} ligne(s)</td>
-            <td class="tr" style="white-space:nowrap;">
+            <td data-label="${isAr ? 'الرقم' : 'N°'}"><strong>${esc(d.docNumber)}</strong></td>
+            <td data-label="Type"><span class="badge ${d.docType === 'bl' ? 'badge-green' : 'badge-blue'}">${d.docType === 'bl' ? 'BL' : 'Intervention'}</span></td>
+            <td data-label="${isAr ? 'التاريخ' : 'Date'}">${fmtDate(d.issueDate)}</td>
+            <td data-label="${isAr ? 'الزبون' : 'Client'}">${esc(d.clientSnapshot?.name || '—')}</td>
+            <td data-label="${isAr ? 'المواد' : 'Articles'}">${d.items.length} ligne(s)</td>
+            <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
               <button class="btn btn-dark btn-sm" data-action="print-doc" data-id="${d.id}">🖨️ PDF</button>
               <button class="btn btn-outline btn-sm" data-action="edit-doc" data-id="${d.id}">✏️</button>
               <button class="btn btn-danger btn-sm" data-action="delete-doc" data-id="${d.id}">🗑️</button>
@@ -394,23 +472,23 @@ function renderClientsTab(state, ui, isAr) {
     <p class="muted" style="font-size:13.5px;">${isAr ? 'قاعدة بيانات الزبناء والموردين مع معرّفات ICE وروابط واتساب.' : 'Base CRM clients & fournisseurs avec ICE et raccourci WhatsApp.'}</p>
     <button class="btn btn-primary" data-action="new-client">+ ${isAr ? 'إضافة زبون / مورد' : 'Nouveau Client'}</button>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead><tr><th>Nom / Société</th><th>Type</th><th>Téléphone</th><th>Ville</th><th>ICE</th><th class="tr">Actions</th></tr></thead>
       <tbody>
         ${clients.map(c => `
           <tr>
-            <td><strong>${esc(c.name)}</strong>${c.notes ? `<div class="muted" style="font-size:11.5px;">${esc(c.notes)}</div>` : ''}</td>
-            <td><span class="badge badge-slate">${esc(c.type)}</span></td>
-            <td>${esc(c.phone || '—')}</td>
-            <td>${esc(c.city || '—')}</td>
-            <td style="font-size:12px;">${esc(c.ice || '—')}</td>
-            <td class="tr" style="white-space:nowrap;">
+            <td data-label="${isAr ? 'الاسم' : 'Nom'}"><strong>${esc(c.name)}</strong>${c.notes ? `<div class="muted" style="font-size:11.5px;">${esc(c.notes)}</div>` : ''}</td>
+            <td data-label="${isAr ? 'النوع' : 'Type'}"><span class="badge badge-slate">${esc(c.type)}</span></td>
+            <td data-label="${isAr ? 'الهاتف' : 'Tél.'}"><span class="ltr-num">${esc(c.phone || '—')}</span></td>
+            <td data-label="${isAr ? 'المدينة' : 'Ville'}">${esc(c.city || '—')}</td>
+            <td data-label="ICE" style="font-size:12px;">${esc(c.ice || '—')}</td>
+            <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
               ${c.phone ? `<a class="btn btn-success btn-sm" href="${whatsappLink(c.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
               <button class="btn btn-outline btn-sm" data-action="edit-client" data-id="${c.id}">✏️</button>
               <button class="btn btn-danger btn-sm" data-action="delete-client" data-id="${c.id}">🗑️</button>
             </td>
-          </tr>`).join('')}
+          </tr>`).join('') || `<tr><td colspan="6" class="tc muted" style="padding:30px;">${isAr ? 'لا يوجد زبناء بعد' : 'Aucun client enregistré.'}</td></tr>`}
       </tbody>
     </table>
   </div>`;
@@ -446,7 +524,7 @@ function renderProjectsTab(state, isAr) {
           </div>
           ${p.notes ? `<div class="muted mt-2" style="font-size:12px;">${esc(p.notes)}</div>` : ''}
         </div>`;
-    }).join('')}
+    }).join('') || `<div class="card tc muted">${isAr ? 'لا توجد مشاريع بعد' : 'Aucun chantier enregistré.'}</div>`}
   </div>`;
 }
 
@@ -459,48 +537,48 @@ function renderExpensesTab(state, isAr) {
     <div><strong>${isAr ? 'إجمالي المصاريف:' : 'Total dépenses:'}</strong> <span class="text-danger" style="font-size:18px;font-weight:800;">${fmtMoney(total)}</span></div>
     <button class="btn btn-primary" data-action="new-expense">+ ${isAr ? 'تسجيل مصروف' : 'Ajouter Dépense'}</button>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead><tr><th>Date</th><th>Catégorie</th><th>Libellé</th><th>Chantier</th><th>Paiement</th><th class="tr">Montant</th><th class="tr"></th></tr></thead>
       <tbody>
         ${expenses.map(e => `
           <tr>
-            <td>${fmtDate(e.date)}</td>
-            <td><span class="badge badge-slate">${esc(e.category)}</span></td>
-            <td><strong>${esc(e.label)}</strong>${e.notes ? `<div class="muted" style="font-size:11px;">${esc(e.notes)}</div>` : ''}</td>
-            <td style="font-size:12px;">${esc(pMap[e.projectId] || 'Général')}</td>
-            <td>${esc(e.paymentMethod)}</td>
-            <td class="tr"><strong class="text-danger">${fmtMoney(e.amount)}</strong></td>
-            <td class="tr"><button class="btn btn-danger btn-sm" data-action="delete-expense" data-id="${e.id}">🗑️</button></td>
-          </tr>`).join('')}
+            <td data-label="${isAr ? 'التاريخ' : 'Date'}">${fmtDate(e.date)}</td>
+            <td data-label="${isAr ? 'الفئة' : 'Catégorie'}"><span class="badge badge-slate">${esc(e.category)}</span></td>
+            <td data-label="${isAr ? 'الوصف' : 'Libellé'}"><strong>${esc(e.label)}</strong>${e.notes ? `<div class="muted" style="font-size:11px;">${esc(e.notes)}</div>` : ''}</td>
+            <td data-label="${isAr ? 'المشروع' : 'Chantier'}" style="font-size:12px;">${esc(pMap[e.projectId] || 'Général')}</td>
+            <td data-label="${isAr ? 'الدفع' : 'Paiement'}">${esc(e.paymentMethod)}</td>
+            <td data-label="${isAr ? 'المبلغ' : 'Montant'}" class="tr"><strong class="text-danger">${fmtMoney(e.amount)}</strong></td>
+            <td data-label="" class="tr card-actions"><button class="btn btn-danger btn-sm" data-action="delete-expense" data-id="${e.id}">🗑️</button></td>
+          </tr>`).join('') || `<tr><td colspan="7" class="tc muted" style="padding:30px;">${isAr ? 'لا توجد مصاريف بعد' : 'Aucune dépense.'}</td></tr>`}
       </tbody>
     </table>
   </div>`;
 }
 
 function renderLeadsTab(state, isAr) {
-  const { leads, settings } = state;
+  const { leads } = state;
   return `
   <div class="card mb-4">
-    <p class="muted" style="font-size:13.5px;">${isAr ? 'جميع الطلبات المرسلة من نموذج الموقع العام تظهر هنا مباشرة.' : 'Toutes les demandes envoyées depuis le formulaire du portail public arrivent ici.'}</p>
+    <p class="muted" style="font-size:13.5px;">${isAr ? 'جميع الطلبات المرسلة من نموذج الموقع العام تصل مباشرة إلى Supabase وتظهر هنا.' : 'Toutes les demandes envoyées depuis le portail public arrivent ici via Supabase.'}</p>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
+  <div class="table-wrap mobile-cards-wrap">
+    <table class="data-table mobile-cards">
       <thead><tr><th>Date</th><th>Nom / Contact</th><th>Ville</th><th>Service</th><th>Message</th><th>Statut</th><th class="tr">Actions</th></tr></thead>
       <tbody>
         ${leads.map(l => `
           <tr>
-            <td>${fmtDate((l.createdAt || '').slice(0, 10))}</td>
-            <td><strong>${esc(l.name)}</strong><div class="muted" style="font-size:12px;">${esc(l.phone)}</div></td>
-            <td>${esc(l.city)}</td>
-            <td><span class="badge badge-orange">${esc(l.service)}</span><div class="muted" style="font-size:11px;">${esc(l.placeType)}</div></td>
-            <td style="max-width:240px;font-size:12.5px;">${esc(l.message)}</td>
-            <td>
-              <select class="select" style="padding:4px 8px;font-size:12px;width:auto;" data-action="lead-status" data-id="${l.id}">
+            <td data-label="${isAr ? 'التاريخ' : 'Date'}">${fmtDate((l.createdAt || '').slice(0, 10))}</td>
+            <td data-label="${isAr ? 'الاسم' : 'Contact'}"><strong>${esc(l.name)}</strong><div class="muted ltr-num" style="font-size:12px;">${esc(l.phone)}</div></td>
+            <td data-label="${isAr ? 'المدينة' : 'Ville'}">${esc(l.city)}</td>
+            <td data-label="${isAr ? 'الخدمة' : 'Service'}"><span class="badge badge-orange">${esc(l.service)}</span><div class="muted" style="font-size:11px;">${esc(l.placeType)}</div></td>
+            <td data-label="${isAr ? 'الرسالة' : 'Message'}" style="font-size:12.5px;">${esc(l.message)}</td>
+            <td data-label="${isAr ? 'الحالة' : 'Statut'}">
+              <select class="select" style="padding:5px 8px;font-size:12.5px;width:auto;" data-action="lead-status" data-id="${l.id}">
                 ${[['nouveau','Nouveau'],['contacte','Contacté'],['converti','Converti'],['archive','Archivé']].map(([v, lbl]) => `<option value="${v}" ${l.status === v ? 'selected' : ''}>${lbl}</option>`).join('')}
               </select>
             </td>
-            <td class="tr" style="white-space:nowrap;">
+            <td data-label="${isAr ? 'إجراءات' : 'Actions'}" class="tr card-actions">
               <a class="btn btn-success btn-sm" href="${whatsappLink(l.phone)}" target="_blank" rel="noopener">WA</a>
               <button class="btn btn-primary btn-sm" data-action="lead-to-devis" data-id="${l.id}">→ Devis</button>
               <button class="btn btn-danger btn-sm" data-action="delete-lead" data-id="${l.id}">🗑️</button>
@@ -526,11 +604,11 @@ function renderInvestorTab(state, isAr) {
   <div class="leader-box mb-4">
     <div>
       <div class="leader-avatar">${esc((settings.managerName || 'A').charAt(0).toUpperCase())}</div>
-      <h2 style="font-size:24px;">${esc(settings.companyName)} — ${esc(settings.managerName)}</h2>
+      <h2 style="font-size:22px;">${esc(settings.companyName)} — ${esc(settings.managerName)}</h2>
       <div style="color:#FFA25C;font-weight:700;margin-top:4px;">${isAr ? esc(settings.managerRoleAr) : esc(settings.managerRoleFr)}</div>
     </div>
     <div>
-      <p style="color:#CBD5E1;font-size:14.5px;margin-bottom:16px;">${isAr
+      <p style="color:#CBD5E1;font-size:14px;margin-bottom:16px;">${isAr
         ? 'هذا الملف التنفيذي يجمع الأرقام الحقيقية من نظام الإدارة (المداخيل، المصاريف، قيمة المخزون، خطة التوسع) لعرضها بوضوح وثقة أمام أي مموّل أو مستثمر.'
         : 'Rapport exécutif temps réel prêt à être présenté et imprimé en PDF pour tout investisseur, partenaire ou organisme de financement.'}</p>
       <button class="btn btn-primary btn-lg" data-action="print-investor">🖨️ ${isAr ? 'استخراج الدوسييه التنفيذي PDF' : 'Imprimer Dossier Investisseur PDF'}</button>
@@ -539,18 +617,18 @@ function renderInvestorTab(state, isAr) {
 
   <div class="kpi-grid">
     <div class="kpi-card" style="--kpi-color:#FD6A02;">
-      <div class="kpi-label">Objectif Financement / Croissance</div>
+      <div class="kpi-label">Objectif Financement</div>
       <div class="kpi-val">${fmtMoney(settings.investorGoalDh, 'DH', false)}</div>
       <div class="progress mt-2"><span style="width:${goalPct}%;"></span></div>
       <div class="kpi-sub mt-2">${goalPct}% atteint en CA facturé</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#059669;">
-      <div class="kpi-label">Bénéfice / Solde Net</div>
+      <div class="kpi-label">Solde Net</div>
       <div class="kpi-val text-success">${fmtMoney(totalPaid - totalExp, 'DH', false)}</div>
       <div class="kpi-sub">Encaissé − Dépenses</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#2563EB;">
-      <div class="kpi-label">Valeur Stock (Coût d'achat)</div>
+      <div class="kpi-label">Valeur Stock (Achat)</div>
       <div class="kpi-val">${fmtMoney(stockBuy, 'DH', false)}</div>
       <div class="kpi-sub">Potentiel vente : ${fmtMoney(stockSell, 'DH', false)}</div>
     </div>
@@ -558,24 +636,6 @@ function renderInvestorTab(state, isAr) {
       <div class="kpi-label">Clients &amp; Projets</div>
       <div class="kpi-val">${clients.length} / ${projects.length}</div>
       <div class="kpi-sub">${devis.length} devis émis</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-title"><span>${isAr ? 'ما الذي يحتاج المستثمر لمعرفته؟ (إضافات مقترحة)' : 'Indicateurs clés pour convaincre un investisseur'}</span></div>
-    <div class="grid-3">
-      <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
-        <strong>1. ${isAr ? 'شفافية مالية كاملة' : 'Transparence totale'}</strong>
-        <p class="muted mt-2" style="font-size:13px;">${isAr ? 'كل فاتورة ومصروف وهامش ربح مسجّل رقمياً ومؤرخ.' : 'Chaque entrée, sortie et marge produit est historisée.'}</p>
-      </div>
-      <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
-        <strong>2. ${isAr ? 'عائد سريع من الكاميرات' : 'Cash-flow rapide CCTV'}</strong>
-        <p class="muted mt-2" style="font-size:13px;">${isAr ? 'هامش تجاري ممتاز في كاميرات المراقبة وتركيبها يموّل التوسع نحو الطاقة الشمسية.' : 'Marge élevée sur les installations de caméras finançant le développement solaire.'}</p>
-      </div>
-      <div style="border:1px solid var(--border);border-radius:10px;padding:14px;">
-        <strong>3. ${isAr ? 'قابلية التوسع بسوس ماسة' : 'Scalabilité régionale'}</strong>
-        <p class="muted mt-2" style="font-size:13px;">${isAr ? 'بنية جاهزة لخدمة أكادير، إنزكان، أيت ملول، اشتوكة، تارودانت وتيزنيت.' : 'Offre pensée pour hôtels, commerces, villas et fermes agricoles du Souss-Massa.'}</p>
-      </div>
     </div>
   </div>`;
 }
@@ -592,7 +652,7 @@ function renderSettingsTab(state, ui, isAr) {
       <form id="settings-form" class="form-grid">
         <div class="field"><label>Nom de la marque</label><input class="input" name="companyName" value="${esc(s.companyName)}"/></div>
         <div class="field"><label>Gestionnaire / Expert</label><input class="input" name="managerName" value="${esc(s.managerName)}"/></div>
-        <div class="field"><label>Tél / WhatsApp</label><input class="input" name="phone" value="${esc(s.phone)}"/></div>
+        <div class="field"><label>Tél / WhatsApp</label><input class="input" dir="ltr" name="phone" value="${esc(s.phone)}"/></div>
         <div class="field"><label>Email</label><input class="input" name="email" value="${esc(s.email)}"/></div>
         <div class="field"><label>Ville</label><input class="input" name="city" value="${esc(s.city)}"/></div>
         <div class="field"><label>Site web</label><input class="input" name="website" value="${esc(s.website)}"/></div>
@@ -613,46 +673,38 @@ function renderSettingsTab(state, ui, isAr) {
     <div style="display:flex;flex-direction:column;gap:16px;">
       <div class="card">
         <div class="card-title">
-          <span>☁️ Supabase Cloud (Gratuit)</span>
-          <span class="badge ${user ? 'badge-green' : isSupabaseConfigured() ? 'badge-blue' : 'badge-amber'}">${user ? 'Connecté' : isSupabaseConfigured() ? 'Configuré' : 'Local'}</span>
+          <span>☁️ Supabase Cloud &amp; ${isAr ? 'الحماية' : 'Sécurité'}</span>
+          <span class="badge badge-green">🔒 ${isAr ? 'متصل' : 'Connecté'}</span>
         </div>
-        <p class="muted" style="font-size:12.5px;margin-bottom:12px;">
-          ${isAr ? 'اربط مشروعك بـ Supabase المجاني (استعمل ملف supabase/schema.sql أولاً) لتخزين جميع البيانات سحابياً.' : 'Collez votre Project URL & Anon Public Key (après avoir exécuté supabase/schema.sql).'}
-        </p>
-        <form id="supabase-config-form" class="flex" style="flex-direction:column;gap:10px;">
-          <div class="field"><label>Supabase Project URL</label><input class="input" name="url" placeholder="https://xxxx.supabase.co" value="${esc(creds.url)}"/></div>
-          <div class="field"><label>Supabase Anon Public Key</label><input class="input" name="anonKey" placeholder="eyJhbGci..." value="${esc(creds.anonKey)}"/></div>
-          <button type="submit" class="btn btn-dark btn-sm">🔗 Enregistrer la configuration Supabase</button>
-        </form>
+        <div style="font-size:13.5px;margin-bottom:12px;">
+          ✅ ${isAr ? 'مسجّل الدخول بحساب:' : 'Connecté en tant que :'}<br/>
+          <strong class="ltr-num">${esc(user.email)}</strong>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-primary btn-sm" data-action="sync-push">↑ ${isAr ? 'رفع للسحابة' : 'Envoyer vers Cloud'}</button>
+          <button class="btn btn-outline btn-sm" data-action="sync-pull">↓ ${isAr ? 'جلب من السحابة' : 'Charger depuis Cloud'}</button>
+          <button class="btn btn-danger btn-sm" data-action="sb-logout">🚪 ${isAr ? 'تسجيل الخروج' : 'Déconnexion'}</button>
+        </div>
+        ${state.lastSync ? `<div class="muted mt-2" style="font-size:11.5px;">${isAr ? 'آخر مزامنة:' : 'Dernière sync :'} ${esc(new Date(state.lastSync).toLocaleString('fr-FR'))}</div>` : ''}
 
-        <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
-          ${user ? `
-            <div style="font-size:13px;margin-bottom:10px;">✅ Connecté : <strong>${esc(user.email)}</strong></div>
-            <div class="flex flex-wrap gap-2">
-              <button class="btn btn-primary btn-sm" data-action="sync-push">↑ Envoyer vers Cloud</button>
-              <button class="btn btn-outline btn-sm" data-action="sync-pull">↓ Charger depuis Cloud</button>
-              <button class="btn btn-danger btn-sm" data-action="sb-logout">Déconnexion</button>
-            </div>
-          ` : `
-            <form id="supabase-login-form" class="flex" style="flex-direction:column;gap:9px;">
-              <input class="input" type="email" name="email" placeholder="Email Admin (Supabase Auth)" required/>
-              <input class="input" type="password" name="password" placeholder="Mot de passe" required/>
-              <button type="submit" class="btn btn-primary btn-sm">🔐 Connexion Admin Supabase</button>
-            </form>
-          `}
-          ${state.lastSync ? `<div class="muted mt-2" style="font-size:11.5px;">Dernière sync : ${esc(new Date(state.lastSync).toLocaleString('fr-FR'))}</div>` : ''}
-        </div>
+        <details style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);">⚙️ ${isAr ? 'إعدادات تقنية متقدمة (URL / Key)' : 'Configuration technique avancée (URL / Key)'}</summary>
+          <form id="supabase-config-form" class="flex mt-3" style="flex-direction:column;gap:10px;">
+            <div class="field"><label>Supabase Project URL</label><input class="input" name="url" placeholder="https://xxxx.supabase.co" value="${esc(creds.url)}"/></div>
+            <div class="field"><label>Supabase Publishable / Anon Key</label><input class="input" name="anonKey" placeholder="sb_publishable_..." value="${esc(creds.anonKey)}"/></div>
+            <button type="submit" class="btn btn-dark btn-sm">🔗 ${isAr ? 'تحديث الربط' : 'Mettre à jour'}</button>
+          </form>
+        </details>
       </div>
 
       <div class="card">
-        <div class="card-title"><span>💾 ${isAr ? 'النسخ الاحتياطي واستعادة البيانات' : 'Sauvegarde & Restauration (JSON)'}</span></div>
+        <div class="card-title"><span>💾 ${isAr ? 'النسخ الاحتياطي والاستعادة (JSON)' : 'Sauvegarde & Restauration (JSON)'}</span></div>
         <div class="flex flex-wrap gap-2">
-          <button class="btn btn-outline btn-sm" data-action="export-json">⬇️ Exporter Backup JSON</button>
+          <button class="btn btn-outline btn-sm" data-action="export-json">⬇️ ${isAr ? 'تحميل نسخة JSON' : 'Exporter Backup JSON'}</button>
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            ⬆️ Importer JSON
+            ⬆️ ${isAr ? 'استيراد JSON' : 'Importer JSON'}
             <input type="file" id="import-json-input" accept=".json" class="hidden"/>
           </label>
-          <button class="btn btn-danger btn-sm" data-action="reset-demo">↺ Réinitialiser Démo</button>
         </div>
       </div>
     </div>

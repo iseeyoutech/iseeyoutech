@@ -1,5 +1,6 @@
 /**
  * I SEE YOU TECH — Main SPA Application Controller (ES Module)
+ * Security: Admin back-office is strictly gated behind Supabase Email+Password Auth.
  */
 import { CATEGORIES } from './config.js';
 import { store } from './store.js';
@@ -7,17 +8,31 @@ import { esc, fmtMoney, todayISO, calcDocTotals, numberToFrenchWords, toast, dow
 import { renderPublicPortal } from './views-public.js';
 import { renderAdminShell } from './views-admin.js';
 import { printCommercialDoc, printTarifSheet, printInvestorDossier } from './print-engine.js';
-import { getSessionUser, saveSupabaseCreds, signInSupabase, signOutSupabase, isSupabaseConfigured } from './supabase-client.js';
+import {
+  getSessionUser,
+  subscribeAuthChange,
+  saveSupabaseCreds,
+  signInSupabase,
+  signOutSupabase,
+  isSupabaseConfigured
+} from './supabase-client.js';
+
+const startInAdmin = location.pathname.endsWith('/admin') || location.hash === '#admin';
 
 const ui = {
-  view: 'public',         // 'public' | 'admin'
+  view: startInAdmin ? 'admin' : 'public',
   adminTab: 'dashboard',
   pubCategory: 'cameras',
   pubSearch: '',
+  pubMenuOpen: false,
   tarifCat: 'all',
   tarifSearch: '',
   sidebarOpen: false,
-  supabaseUser: null
+  supabaseUser: null,
+  authChecking: isSupabaseConfigured(),
+  authSubmitting: false,
+  authError: '',
+  authLastEmail: ''
 };
 
 const appEl = document.getElementById('app');
@@ -49,11 +64,78 @@ function render() {
 
 store.subscribe(() => render());
 
-// Restore Supabase session if configured
-(async () => {
-  if (isSupabaseConfigured()) {
-    try { ui.supabaseUser = await getSessionUser(); } catch {}
+function translateAuthError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  const isAr = store.state.settings.lang === 'ar';
+  if (msg.includes('invalid login credentials')) {
+    return isAr ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' : 'Email ou mot de passe incorrect.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return isAr ? 'يرجى تأكيد البريد الإلكتروني في Supabase أولاً.' : 'Email non confirmé dans Supabase.';
+  }
+  if (msg.includes('too many requests') || msg.includes('rate limit')) {
+    return isAr ? 'محاولات كثيرة جداً، انتظر قليلاً ثم أعد المحاولة.' : 'Trop de tentatives. Réessayez dans un instant.';
+  }
+  if (msg.includes('failed to fetch') || msg.includes('network')) {
+    return isAr ? 'تعذر الاتصال بخادم Supabase. تحقق من الإنترنت.' : 'Impossible de joindre Supabase. Vérifiez la connexion.';
+  }
+  return err?.message || (isAr ? 'حدث خطأ أثناء تسجيل الدخول.' : 'Erreur de connexion.');
+}
+
+function requireAuth() {
+  if (!ui.supabaseUser) {
+    ui.view = 'admin';
+    ui.authError = store.state.settings.lang === 'ar'
+      ? 'يرجى تسجيل الدخول أولاً للوصول إلى لوحة الإدارة.'
+      : 'Veuillez vous connecter pour accéder à l’administration.';
     render();
+    return false;
+  }
+  return true;
+}
+
+// Initial cloud boot (public catalog + verified auth session)
+(async () => {
+  store.loadPublicCloud();
+
+  if (!isSupabaseConfigured()) {
+    ui.authChecking = false;
+    render();
+    return;
+  }
+
+  try {
+    const user = await getSessionUser();
+    ui.supabaseUser = user;
+    if (user) {
+      store.setAuthenticated(true);
+      try { await store.syncPull(); } catch (e) { console.warn('Initial pull warning:', e.message); }
+    } else {
+      store.clearPrivateData();
+    }
+  } catch (e) {
+    console.warn('Auth check warning:', e.message);
+    ui.supabaseUser = null;
+    store.clearPrivateData();
+  } finally {
+    ui.authChecking = false;
+    render();
+  }
+
+  try {
+    await subscribeAuthChange(async (user, event) => {
+      if (event === 'SIGNED_OUT' || !user) {
+        ui.supabaseUser = null;
+        store.clearPrivateData();
+        render();
+      } else if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+        ui.supabaseUser = user;
+        store.setAuthenticated(true);
+        render();
+      }
+    });
+  } catch (e) {
+    console.warn('Auth listener warning:', e.message);
   }
 })();
 
@@ -86,6 +168,7 @@ function closeModal() {
    PRODUCT MODAL (Add / Edit TARIF item + photo upload)
    ========================================================================= */
 function openProductModal(prod = null) {
+  if (!requireAuth()) return;
   const isEdit = Boolean(prod);
   const p = prod || { ref: '', brand: '', category: ui.tarifCat !== 'all' ? ui.tarifCat : 'cameras', designation: '', specs: '', unit: 'u', buyPrice: 0, sellPrice: 0, stock: 5, minStock: 2, image: '' };
   let tempImage = p.image || '';
@@ -103,15 +186,15 @@ function openProductModal(prod = null) {
       <div class="field"><label>Marque</label><input class="input" name="brand" value="${esc(p.brand)}" placeholder="Hikvision, Dahua, TP-Link..."/></div>
       <div class="field"><label>Unité</label><input class="input" name="unit" value="${esc(p.unit || 'u')}"/></div>
       <div class="field col-span-2"><label>Spécifications courtes</label><input class="input" name="specs" value="${esc(p.specs)}" placeholder="Full HD • IR 20m • IP67"/></div>
-      <div class="field"><label>Prix d'Achat (DH)</label><input class="input" type="number" step="0.01" name="buyPrice" value="${p.buyPrice}"/></div>
-      <div class="field"><label>Prix de Vente TTC (DH) *</label><input class="input" type="number" step="0.01" name="sellPrice" required value="${p.sellPrice}"/></div>
-      <div class="field"><label>Stock actuel</label><input class="input" type="number" name="stock" value="${p.stock}"/></div>
-      <div class="field"><label>Seuil alerte stock</label><input class="input" type="number" name="minStock" value="${p.minStock ?? 2}"/></div>
+      <div class="field"><label>Prix d'Achat (DH)</label><input class="input" type="number" step="0.01" inputmode="decimal" name="buyPrice" value="${p.buyPrice}"/></div>
+      <div class="field"><label>Prix de Vente TTC (DH) *</label><input class="input" type="number" step="0.01" inputmode="decimal" name="sellPrice" required value="${p.sellPrice}"/></div>
+      <div class="field"><label>Stock actuel</label><input class="input" type="number" inputmode="numeric" name="stock" value="${p.stock}"/></div>
+      <div class="field"><label>Seuil alerte stock</label><input class="input" type="number" inputmode="numeric" name="minStock" value="${p.minStock ?? 2}"/></div>
       <div class="field col-span-full">
         <label>Image produit (URL ou téléverser un fichier)</label>
         <div class="flex gap-3 items-center flex-wrap">
           <img id="prd-img-preview" src="${esc(tempImage)}" alt="" style="width:64px;height:64px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:4px;background:#FFF;${tempImage ? '' : 'display:none;'}"/>
-          <input class="input" name="image" id="prd-img-url" value="${esc(tempImage)}" placeholder="assets/products/... ou https://..." style="flex:1;min-width:200px;"/>
+          <input class="input" name="image" id="prd-img-url" value="${esc(tempImage)}" placeholder="assets/products/... ou https://..." style="flex:1;min-width:180px;"/>
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
             📷 Choisir une photo
             <input type="file" id="prd-img-file" accept="image/*" class="hidden"/>
@@ -174,10 +257,8 @@ function openProductModal(prod = null) {
   };
 }
 
-/* =========================================================================
-   BULK PRICE ADJUST MODAL
-   ========================================================================= */
 function openBulkPriceModal() {
+  if (!requireAuth()) return;
   openModal(
     'Ajuster les prix par pourcentage (%)',
     `<form id="bulk-form" class="flex" style="flex-direction:column;gap:14px;">
@@ -188,7 +269,7 @@ function openBulkPriceModal() {
         </select>
       </div>
       <div class="field"><label>Variation en % (ex: 5 pour +5%, -10 pour -10%)</label>
-        <input class="input" type="number" step="0.5" name="percent" value="5" required/>
+        <input class="input" type="number" step="0.5" inputmode="decimal" name="percent" value="5" required/>
       </div>
     </form>`,
     `<button class="btn btn-outline" id="mdl-cancel">Annuler</button>
@@ -209,6 +290,7 @@ function openBulkPriceModal() {
    DOCUMENT BUILDER MODAL (Devis / Facture / BL / Intervention)
    ========================================================================= */
 function openDocModal(docType = 'devis', existing = null, prefill = null) {
+  if (!requireAuth()) return;
   const settings = store.state.settings;
   const clients = store.state.clients;
   const products = store.state.products;
@@ -244,7 +326,7 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
 
       <div class="card" style="padding:12px;background:#F8FAFC;margin-bottom:12px;">
         <div class="flex gap-2 flex-wrap items-center">
-          <select class="select" id="pick-product" style="flex:1;min-width:240px;">
+          <select class="select" id="pick-product" style="flex:1;min-width:200px;">
             <option value="">+ Choisir un article du Tarif...</option>
             ${CATEGORIES.map(c => `
               <optgroup label="${esc(c.labelFr)}">
@@ -252,13 +334,13 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
               </optgroup>`).join('')}
           </select>
           <button type="button" class="btn btn-dark btn-sm" id="add-picked-btn">+ Ajouter</button>
-          <button type="button" class="btn btn-outline btn-sm" id="add-mo-btn">+ Main d'œuvre / Libre</button>
+          <button type="button" class="btn btn-outline btn-sm" id="add-mo-btn">+ Main d'œuvre</button>
         </div>
       </div>
 
       <div class="table-wrap">
         <table class="doc-lines-table">
-          <thead><tr><th style="width:16%;">Réf.</th><th>Désignation</th><th style="width:10%;">Qté</th><th style="width:16%;">P.U. HT</th><th style="width:14%;" class="tr">Total HT</th><th style="width:42px;"></th></tr></thead>
+          <thead><tr><th style="width:16%;">Réf.</th><th>Désignation</th><th style="width:11%;">Qté</th><th style="width:17%;">P.U. HT</th><th style="width:14%;" class="tr">Total HT</th><th style="width:42px;"></th></tr></thead>
           <tbody id="doc-lines-body"></tbody>
         </table>
       </div>
@@ -271,19 +353,19 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
             ${doc.docType === 'devis'
               ? `<div class="field"><label>Validité (jours)</label><input class="input" type="number" name="validityDays" value="${doc.validityDays || 30}"/></div>`
               : doc.docType === 'facture'
-              ? `<div class="field"><label>Avance / Payé (DH)</label><input class="input" type="number" step="0.01" name="paidAmount" value="${doc.paidAmount || 0}"/></div>`
+              ? `<div class="field"><label>Avance / Payé (DH)</label><input class="input" type="number" step="0.01" inputmode="decimal" name="paidAmount" value="${doc.paidAmount || 0}"/></div>`
               : `<div></div>`}
           </div>
         </div>
         <div class="card" style="padding:14px;">
           <div class="form-grid mb-3">
-            <div class="field"><label>Remise HT (DH)</label><input class="input" type="number" step="0.01" name="discount" value="${doc.discount || 0}"/></div>
+            <div class="field"><label>Remise HT (DH)</label><input class="input" type="number" step="0.01" inputmode="decimal" name="discount" value="${doc.discount || 0}"/></div>
             <div class="field"><label>TVA (%)</label>
               <select class="select" name="tvaRate">
                 <option value="20" ${Number(doc.tvaRate) === 20 ? 'selected' : ''}>20% (Standard Maroc)</option>
                 <option value="14" ${Number(doc.tvaRate) === 14 ? 'selected' : ''}>14%</option>
                 <option value="10" ${Number(doc.tvaRate) === 10 ? 'selected' : ''}>10%</option>
-                <option value="0" ${Number(doc.tvaRate) === 0 ? 'selected' : ''}>0% (Exonéré / Hors TVA)</option>
+                <option value="0" ${Number(doc.tvaRate) === 0 ? 'selected' : ''}>0% (Exonéré)</option>
               </select>
             </div>
           </div>
@@ -292,7 +374,7 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
       </div>
     </form>`,
     `<button class="btn btn-outline" id="mdl-cancel">Annuler</button>
-     <button class="btn btn-dark" id="mdl-save-print">💾🖨️ Enregistrer &amp; PDF</button>
+     <button class="btn btn-dark" id="mdl-save-print">💾 PDF</button>
      <button class="btn btn-primary" id="mdl-save-doc">💾 Enregistrer</button>`,
     true
   );
@@ -316,8 +398,8 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
       <tr>
         <td><input class="input" data-lidx="${idx}" data-lfield="ref" value="${esc(it.ref)}"/></td>
         <td><input class="input" data-lidx="${idx}" data-lfield="designation" value="${esc(it.designation)}"/></td>
-        <td><input class="input" type="number" step="1" min="0" data-lidx="${idx}" data-lfield="qty" value="${it.qty}"/></td>
-        <td><input class="input" type="number" step="0.01" data-lidx="${idx}" data-lfield="unitPrice" value="${it.unitPrice}"/></td>
+        <td><input class="input" type="number" step="1" min="0" inputmode="numeric" data-lidx="${idx}" data-lfield="qty" value="${it.qty}"/></td>
+        <td><input class="input" type="number" step="0.01" inputmode="decimal" data-lidx="${idx}" data-lfield="unitPrice" value="${it.unitPrice}"/></td>
         <td class="tr"><strong>${fmtMoney(Number(it.qty) * Number(it.unitPrice), '', false)}</strong></td>
         <td class="tc"><button type="button" class="btn btn-danger btn-sm" data-ldel="${idx}">✕</button></td>
       </tr>`).join('') || `<tr><td colspan="6" class="tc muted" style="padding:18px;">Ajoutez au moins une ligne ci-dessus</td></tr>`;
@@ -396,6 +478,7 @@ function openDocModal(docType = 'devis', existing = null, prefill = null) {
    CLIENT / PROJECT / EXPENSE MODALS
    ========================================================================= */
 function openClientModal(cli = null) {
+  if (!requireAuth()) return;
   const c = cli || { type: 'entreprise', name: '', phone: '', email: '', city: 'Agadir', address: '', ice: '', notes: '' };
   openModal(
     cli ? 'Modifier Client' : 'Nouveau Client / Fournisseur',
@@ -406,9 +489,9 @@ function openClientModal(cli = null) {
           ${['particulier','entreprise','ferme','fournisseur'].map(t => `<option value="${t}" ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}
         </select>
       </div>
-      <div class="field"><label>Téléphone / WhatsApp</label><input class="input" name="phone" value="${esc(c.phone)}"/></div>
+      <div class="field"><label>Téléphone / WhatsApp</label><input class="input" dir="ltr" type="tel" name="phone" value="${esc(c.phone)}"/></div>
       <div class="field"><label>Ville</label><input class="input" name="city" value="${esc(c.city)}"/></div>
-      <div class="field"><label>Email</label><input class="input" name="email" value="${esc(c.email)}"/></div>
+      <div class="field"><label>Email</label><input class="input" type="email" name="email" value="${esc(c.email)}"/></div>
       <div class="field"><label>ICE (si société)</label><input class="input" name="ice" value="${esc(c.ice)}"/></div>
       <div class="field"><label>Adresse</label><input class="input" name="address" value="${esc(c.address)}"/></div>
       <div class="field col-span-full"><label>Notes</label><textarea class="textarea" name="notes">${esc(c.notes)}</textarea></div>
@@ -426,6 +509,7 @@ function openClientModal(cli = null) {
 }
 
 function openProjectModal(prj = null) {
+  if (!requireAuth()) return;
   const p = prj || { title: '', clientId: store.state.clients[0]?.id || '', city: 'Agadir', category: 'cameras', status: 'planifie', budget: 0, progress: 0, technician: store.state.settings.managerName, notes: '' };
   openModal(
     prj ? 'Modifier Chantier' : 'Nouveau Chantier / Projet',
@@ -443,8 +527,8 @@ function openProjectModal(prj = null) {
           ${[['planifie','Planifié'],['en_cours','En cours'],['termine','Terminé'],['pause','En pause']].map(([v, l]) => `<option value="${v}" ${p.status === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
       </div>
-      <div class="field"><label>Budget TTC (DH)</label><input class="input" type="number" name="budget" value="${p.budget}"/></div>
-      <div class="field"><label>Avancement (%)</label><input class="input" type="number" min="0" max="100" name="progress" value="${p.progress}"/></div>
+      <div class="field"><label>Budget TTC (DH)</label><input class="input" type="number" inputmode="decimal" name="budget" value="${p.budget}"/></div>
+      <div class="field"><label>Avancement (%)</label><input class="input" type="number" min="0" max="100" inputmode="numeric" name="progress" value="${p.progress}"/></div>
       <div class="field"><label>Responsable / Technicien</label><input class="input" name="technician" value="${esc(p.technician)}"/></div>
       <div class="field col-span-full"><label>Notes</label><textarea class="textarea" name="notes">${esc(p.notes)}</textarea></div>
     </form>`,
@@ -461,6 +545,7 @@ function openProjectModal(prj = null) {
 }
 
 function openExpenseModal() {
+  if (!requireAuth()) return;
   openModal(
     'Nouvelle Dépense / Sortie Caisse',
     `<form id="exp-form" class="form-grid">
@@ -475,7 +560,7 @@ function openExpenseModal() {
         </select>
       </div>
       <div class="field col-span-2"><label>Libellé *</label><input class="input" name="label" required placeholder="Ex: Achat câbles Cat6 & chevilles"/></div>
-      <div class="field"><label>Montant (DH) *</label><input class="input" type="number" step="0.01" name="amount" required/></div>
+      <div class="field"><label>Montant (DH) *</label><input class="input" type="number" step="0.01" inputmode="decimal" name="amount" required/></div>
       <div class="field"><label>Mode de paiement</label>
         <select class="select" name="paymentMethod"><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Carte</option></select>
       </div>
@@ -506,20 +591,49 @@ document.addEventListener('click', async e => {
   if (pubCatBtn) { ui.pubCategory = pubCatBtn.dataset.pubCat; render(); return; }
 
   const tabBtn = e.target.closest('[data-admin-tab]');
-  if (tabBtn) { ui.view = 'admin'; ui.adminTab = tabBtn.dataset.adminTab; ui.sidebarOpen = false; render(); window.scrollTo(0, 0); return; }
+  if (tabBtn) {
+    if (!requireAuth()) return;
+    ui.view = 'admin'; ui.adminTab = tabBtn.dataset.adminTab; ui.sidebarOpen = false;
+    render(); window.scrollTo(0, 0); return;
+  }
 
   const actBtn = e.target.closest('[data-action]');
   if (!actBtn) return;
   const act = actBtn.dataset.action;
   const id = actBtn.dataset.id;
 
-  if (act === 'toggle-lang') { store.updateSettings({ lang: store.state.settings.lang === 'ar' ? 'fr' : 'ar' }); }
-  else if (act === 'go-admin') { ui.view = 'admin'; render(); window.scrollTo(0, 0); }
-  else if (act === 'go-public') { ui.view = 'public'; render(); window.scrollTo(0, 0); }
-  else if (act === 'open-sidebar') { ui.sidebarOpen = true; render(); }
-  else if (act === 'close-sidebar') { ui.sidebarOpen = false; render(); }
+  // Public actions
+  if (act === 'toggle-lang') { store.setLang(store.state.settings.lang === 'ar' ? 'fr' : 'ar'); return; }
+  if (act === 'go-admin') { ui.view = 'admin'; ui.pubMenuOpen = false; ui.authError = ''; render(); window.scrollTo(0, 0); return; }
+  if (act === 'go-public') { ui.view = 'public'; ui.sidebarOpen = false; ui.pubMenuOpen = false; render(); window.scrollTo(0, 0); return; }
+  if (act === 'toggle-pub-menu') { ui.pubMenuOpen = !ui.pubMenuOpen; render(); return; }
+  if (act === 'close-pub-menu') { ui.pubMenuOpen = false; render(); return; }
+  if (act === 'open-sidebar') { ui.sidebarOpen = true; render(); return; }
+  if (act === 'close-sidebar') { ui.sidebarOpen = false; render(); return; }
+  if (act === 'toggle-pwd') {
+    const inp = document.getElementById(actBtn.dataset.target);
+    if (inp) {
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      actBtn.textContent = show ? '🙈' : '👁️';
+    }
+    return;
+  }
+  if (act === 'sb-logout') {
+    try { await signOutSupabase(); } catch {}
+    ui.supabaseUser = null;
+    ui.sidebarOpen = false;
+    ui.authError = '';
+    store.clearPrivateData();
+    toast(store.state.settings.lang === 'ar' ? 'تم تسجيل الخروج بنجاح' : 'Déconnecté');
+    render();
+    return;
+  }
 
-  else if (act === 'new-product') openProductModal();
+  // Protected admin actions (strict auth check)
+  if (!requireAuth()) return;
+
+  if (act === 'new-product') openProductModal();
   else if (act === 'edit-product') openProductModal(store.state.products.find(p => p.id === id));
   else if (act === 'delete-product') { if (confirm('Supprimer ce produit du Tarif ?')) { store.deleteProduct(id); toast('Produit supprimé'); } }
   else if (act === 'bulk-price') openBulkPriceModal();
@@ -568,12 +682,6 @@ document.addEventListener('click', async e => {
     downloadFile(`iseeyoutech-backup-${todayISO()}.json`, store.exportJson());
     toast('Sauvegarde JSON téléchargée ✅', 'success');
   }
-  else if (act === 'reset-demo') {
-    if (confirm('Réinitialiser toutes les données locales avec les données de démonstration ?')) {
-      store.resetDemo();
-      toast('Données de démonstration restaurées', 'success');
-    }
-  }
   else if (act === 'sync-push') {
     try { await store.syncPush(); toast('Synchronisation vers Supabase réussie ☁️✅', 'success'); }
     catch (err) { toast(`Erreur sync : ${err.message}`, 'error'); }
@@ -581,9 +689,6 @@ document.addEventListener('click', async e => {
   else if (act === 'sync-pull') {
     try { await store.syncPull(); toast('Données chargées depuis Supabase ☁️✅', 'success'); }
     catch (err) { toast(`Erreur chargement : ${err.message}`, 'error'); }
-  }
-  else if (act === 'sb-logout') {
-    await signOutSupabase(); ui.supabaseUser = null; toast('Déconnecté de Supabase'); render();
   }
 });
 
@@ -595,14 +700,17 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   if (e.target.id === 'tarif-cat-filter') { ui.tarifCat = e.target.value; render(); }
   else if (e.target.dataset.action === 'doc-status') {
+    if (!requireAuth()) return;
     const d = store.state.documents.find(x => x.id === e.target.dataset.id);
     if (d) { d.status = e.target.value; if (d.docType === 'facture' && d.status === 'payee') d.paidAmount = d.totalTtc; store.emit(); toast('Statut mis à jour ✅', 'success'); }
   }
   else if (e.target.dataset.action === 'lead-status') {
+    if (!requireAuth()) return;
     store.updateLeadStatus(e.target.dataset.id, e.target.value);
     toast('Statut demande mis à jour ✅', 'success');
   }
   else if (e.target.id === 'import-json-input') {
+    if (!requireAuth()) return;
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -617,15 +725,50 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'public-lead-form') {
     e.preventDefault();
     const f = e.target;
-    await store.addLead({
-      name: f.name.value, phone: f.phone.value, city: f.city.value,
-      service: f.service.value, placeType: f.placeType.value, message: f.message.value
-    });
-    f.reset();
-    toast(store.state.settings.lang === 'ar' ? 'تم إرسال طلبك بنجاح! سنتواصل معك قريباً.' : 'Demande envoyée avec succès ! Merci.', 'success');
+    const btn = f.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      await store.addLead({
+        name: f.name.value, phone: f.phone.value, city: f.city.value,
+        service: f.service.value, placeType: f.placeType.value, message: f.message.value
+      });
+      f.reset();
+      toast(store.state.settings.lang === 'ar' ? 'تم إرسال طلبك بنجاح! سنتواصل معك قريباً.' : 'Demande envoyée avec succès ! Merci.', 'success');
+    } catch (err) {
+      toast(store.state.settings.lang === 'ar' ? 'تعذر إرسال الطلب حالياً. حاول لاحقاً.' : `Erreur envoi : ${err.message}`, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  else if (e.target.id === 'supabase-login-form') {
+    e.preventDefault();
+    const email = e.target.email.value.trim();
+    const password = e.target.password.value;
+    ui.authLastEmail = email;
+    ui.authSubmitting = true;
+    ui.authError = '';
+    render();
+    try {
+      const user = await signInSupabase(email, password);
+      ui.supabaseUser = user;
+      ui.view = 'admin';
+      ui.adminTab = 'dashboard';
+      ui.authError = '';
+      store.setAuthenticated(true);
+      await store.syncPull();
+      toast(store.state.settings.lang === 'ar' ? `مرحباً ${user.email}` : `Connecté : ${user.email} ✅`, 'success');
+    } catch (err) {
+      ui.authError = translateAuthError(err);
+      ui.supabaseUser = null;
+      store.setAuthenticated(false);
+    } finally {
+      ui.authSubmitting = false;
+      render();
+    }
   }
   else if (e.target.id === 'settings-form') {
     e.preventDefault();
+    if (!requireAuth()) return;
     const fd = new FormData(e.target);
     const patch = Object.fromEntries(fd.entries());
     patch.defaultTva = Number(patch.defaultTva || 0);
@@ -635,17 +778,10 @@ document.addEventListener('submit', async e => {
   }
   else if (e.target.id === 'supabase-config-form') {
     e.preventDefault();
+    if (!requireAuth()) return;
     saveSupabaseCreds(e.target.url.value, e.target.anonKey.value);
     toast('Configuration Supabase enregistrée ✅', 'success');
     render();
-  }
-  else if (e.target.id === 'supabase-login-form') {
-    e.preventDefault();
-    try {
-      ui.supabaseUser = await signInSupabase(e.target.email.value, e.target.password.value);
-      toast(`Connecté en tant que ${ui.supabaseUser.email} ✅`, 'success');
-      render();
-    } catch (err) { toast(`Erreur connexion : ${err.message}`, 'error'); }
   }
 });
 

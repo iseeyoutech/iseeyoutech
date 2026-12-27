@@ -37,7 +37,13 @@ export async function getSupabase() {
   const sig = `${url}|${anonKey}`;
   if (clientInstance && loadedKey === sig) return clientInstance;
   const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
-  clientInstance = mod.createClient(url, anonKey);
+  clientInstance = mod.createClient(url, anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  });
   loadedKey = sig;
   return clientInstance;
 }
@@ -45,14 +51,30 @@ export async function getSupabase() {
 export async function getSessionUser() {
   const sb = await getSupabase();
   if (!sb) return null;
-  const { data } = await sb.auth.getSession();
-  return data?.session?.user || null;
+  const { data: sessionData } = await sb.auth.getSession();
+  if (!sessionData?.session) return null;
+  // Verify token server-side so deleted/revoked users cannot stay logged in
+  const { data: userData, error } = await sb.auth.getUser();
+  if (error || !userData?.user) return null;
+  return userData.user;
+}
+
+export async function subscribeAuthChange(callback) {
+  const sb = await getSupabase();
+  if (!sb) return null;
+  const { data } = sb.auth.onAuthStateChange((_event, session) => {
+    callback(session?.user || null, _event);
+  });
+  return data?.subscription || null;
 }
 
 export async function signInSupabase(email, password) {
   const sb = await getSupabase();
   if (!sb) throw new Error('Supabase non configuré.');
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: String(email || '').trim(),
+    password: String(password || '')
+  });
   if (error) throw error;
   return data.user;
 }
@@ -63,9 +85,30 @@ export async function signOutSupabase() {
   await sb.auth.signOut();
 }
 
+export async function pullPublicFromSupabase() {
+  const sb = await getSupabase();
+  if (!sb) return null;
+  const [settingsR, prodR] = await Promise.all([
+    sb.from('company_settings').select('data').eq('id', 1).maybeSingle(),
+    sb.from('products').select('id,ref,category,designation,specs,brand,unit,sell_price,stock,min_stock,image_url,active').eq('active', true).order('category').order('ref')
+  ]);
+  if (settingsR.error) throw settingsR.error;
+  if (prodR.error) throw prodR.error;
+  return {
+    settings: settingsR.data?.data || null,
+    products: (prodR.data || []).map(p => ({
+      id: p.id, ref: p.ref, category: p.category, designation: p.designation,
+      specs: p.specs || '', brand: p.brand || '', unit: p.unit || 'u',
+      buyPrice: 0, sellPrice: Number(p.sell_price || 0),
+      stock: Number(p.stock || 0), minStock: Number(p.min_stock || 2),
+      image: p.image_url || '', active: p.active !== false
+    }))
+  };
+}
+
 export async function pushLeadPublic(lead) {
   const sb = await getSupabase();
-  if (!sb) return false;
+  if (!sb) throw new Error('Supabase non configuré.');
   const { error } = await sb.from('leads').insert({
     id: lead.id,
     name: lead.name,
@@ -78,6 +121,13 @@ export async function pushLeadPublic(lead) {
   });
   if (error) throw error;
   return true;
+}
+
+export async function deleteRemoteRecord(table, id) {
+  const sb = await getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from(table).delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function pullAllFromSupabase() {
@@ -146,7 +196,8 @@ export async function pushAllToSupabase(state) {
   const user = await getSessionUser();
   if (!user) throw new Error('Connectez-vous à Supabase avant de synchroniser.');
 
-  await sb.from('company_settings').upsert({ id: 1, data: state.settings });
+  const settingsRes = await sb.from('company_settings').upsert({ id: 1, data: state.settings });
+  if (settingsRes.error) throw settingsRes.error;
 
   if (state.products.length) {
     const rows = state.products.map(p => ({
