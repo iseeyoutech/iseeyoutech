@@ -325,7 +325,7 @@ function renderDashboard(state, isAr) {
         <button class="btn btn-ghost btn-sm" data-admin-tab="factures">${isAr ? 'الكل ←' : 'Tout →'}</button>
       </div>
       <div class="table-wrap mobile-cards-wrap" style="border:none;">
-        <table class="data-table mobile-cards" style="min-width:420px;">
+        <table class="data-table mobile-cards">
           <thead><tr><th>${isAr ? 'الرقم' : 'N°'}</th><th>${isAr ? 'الزبون' : 'Client'}</th><th>Total</th><th></th></tr></thead>
           <tbody>
             ${recentDocs.map(d => `
@@ -350,7 +350,7 @@ function renderDashboard(state, isAr) {
           <div class="proj-ring-row">
             ${svgMiniRing(p.progress, p.progress >= 100 ? '#059669' : '#FD6A02', 50, 5)}
             <div style="min-width:0;flex:1;">
-              <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.title)}</div>
+              <div class="proj-ring-title">${esc(p.title)}</div>
               <div class="muted" style="font-size:11.5px;">📍 ${esc(p.city)} • <span class="ltr-num">${fmtMoney(p.budget, 'DH', false)}</span></div>
             </div>
             ${statusBadge(p.status, settings.lang)}
@@ -476,7 +476,7 @@ function renderTarifTab(state, ui, isAr) {
                     <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
                     ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="muted" style="font-size:10.5px;">${isAr ? 'السوق:' : 'Marché:'} <span class="ltr-num">${fmtMoney(p.marketMin,'',false)}–${fmtMoney(p.marketMax,'DH',false)}</span></div>` : ''}
                   </td>
-                  <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted ltr-num">${fmtMoney(p.buyPrice, 'DH', false)}</td>
+                  <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted"><span class="ltr-num">${fmtMoney(p.buyPrice, 'DH', false)}</span></td>
                   <td data-label="${isAr ? 'البيع' : 'Vente'}" class="tr"><strong class="ltr-num" style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>
                   <td data-label="${isAr ? 'الهامش' : 'Marge'}" class="tc"><span class="badge ${mg >= 20 ? 'badge-green' : 'badge-amber'}">${mg.toFixed(0)}%</span></td>
                   <td data-label="${isAr ? 'المخزون' : 'Stock'}" class="tc"><span class="badge ${low ? 'badge-red' : 'badge-slate'}">${p.stock}</span></td>
@@ -641,10 +641,10 @@ function renderProjectsTab(state, isAr) {
           <h3 style="font-size:15.5px;margin-bottom:4px;">${esc(p.title)}</h3>
           <div class="muted" style="font-size:12.5px;margin-bottom:10px;">👤 ${esc(p.clientName)} • 📍 ${esc(p.city)}</div>
           <div class="progress mb-3"><span style="width:${p.progress}%;"></span></div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;border-top:1px solid var(--border);padding-top:10px;">
-            <div><span class="muted">Budget</span><br/><strong>${fmtMoney(p.budget, '', false)}</strong></div>
-            <div><span class="muted">Dépenses</span><br/><strong class="text-danger">${fmtMoney(pExp, '', false)}</strong></div>
-            <div><span class="muted">Marge</span><br/><strong class="${margin >= 0 ? 'text-success' : 'text-danger'}">${fmtMoney(margin, '', false)}</strong></div>
+          <div class="proj-mini-stats">
+            <div><span class="muted">Budget</span><br/><strong class="ltr-num">${fmtMoney(p.budget, '', false)}</strong></div>
+            <div><span class="muted">Dépenses</span><br/><strong class="text-danger ltr-num">${fmtMoney(pExp, '', false)}</strong></div>
+            <div><span class="muted">Marge</span><br/><strong class="${margin >= 0 ? 'text-success' : 'text-danger'} ltr-num">${fmtMoney(margin, '', false)}</strong></div>
           </div>
           ${p.notes ? `<div class="muted mt-2" style="font-size:12px;">${esc(p.notes)}</div>` : ''}
         </div>`;
