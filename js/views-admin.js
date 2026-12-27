@@ -474,7 +474,7 @@ function renderTarifTab(state, ui, isAr) {
                   <td data-label="${isAr ? 'المنتج' : 'Produit'}">
                     <div style="font-weight:700;">${esc(p.designation)}</div>
                     <div class="muted" style="font-size:11.5px;">${esc(p.specs)}</div>
-                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="muted ltr-num" style="font-size:10.5px;">${isAr ? 'السوق:' : 'Marché:'} ${fmtMoney(p.marketMin,'',false)}–${fmtMoney(p.marketMax,'DH',false)}</div>` : ''}
+                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="muted" style="font-size:10.5px;">${isAr ? 'السوق:' : 'Marché:'} <span class="ltr-num">${fmtMoney(p.marketMin,'',false)}–${fmtMoney(p.marketMax,'DH',false)}</span></div>` : ''}
                   </td>
                   <td data-label="${isAr ? 'الشراء' : 'Achat'}" class="tr muted ltr-num">${fmtMoney(p.buyPrice, 'DH', false)}</td>
                   <td data-label="${isAr ? 'البيع' : 'Vente'}" class="tr"><strong class="ltr-num" style="color:var(--brand);font-size:14.5px;">${fmtMoney(p.sellPrice, 'DH', false)}</strong></td>

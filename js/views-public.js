@@ -241,7 +241,7 @@ export function renderPublicPortal(state, ui) {
                     <div class="pub-prod-title">${esc(p.designation)}</div>
                     <div class="muted pub-prod-specs">${esc(p.specs)}</div>
                     <div class="pub-prod-price">${fmtMoney(p.sellPrice)}</div>
-                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="pub-market-tag ltr-num">${isAr ? 'السوق:' : 'Marché:'} ${fmtMoney(p.marketMin, '', false)}–${fmtMoney(p.marketMax, 'DH', false)}</div>` : ''}
+                    ${p.marketMin > 0 && p.marketMax > 0 ? `<div class="pub-market-tag">${isAr ? 'السوق:' : 'Marché:'} <span class="ltr-num">${fmtMoney(p.marketMin, '', false)}–${fmtMoney(p.marketMax, 'DH', false)}</span></div>` : ''}
                   </div>
                 </div>`).join('')}
             </div>
