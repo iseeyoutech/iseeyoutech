@@ -92,7 +92,7 @@ export const DEFAULT_SETTINGS = {
   facebook: 'https://www.facebook.com/profile.php?id=61598137106139',
   city: 'Aït Melloul',
   region: 'Souss-Massa',
-  address: 'Rue 13, Bloc C, Hay Agdal, N° 1, Aït Melloul (زنقة 13، بلوك س، حي أكدال، رقم 1، أيت ملول)',
+  address: 'Rue 13, Bloc C, Hay Agdal, Aït Melloul (زنقة 13، بلوك س، حي أكدال، أيت ملول)',
   serviceZone: 'Agadir • Inezgane • Aït Melloul • Taghazout • Chtouka Aït Baha • Taroudant • Tiznit',
   ice: '000000000000000',
   rc: '—',
