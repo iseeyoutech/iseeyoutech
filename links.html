@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#111318"/>
+  <title>I SEE YOU TECH — Réseaux Sociaux &amp; Contact</title>
+  <meta name="description" content="I SEE YOU TECH — Aït Melloul / Agadir : Systèmes de sécurité électronique, Vidéosurveillance (CCTV), Sonorisation, Automatismes d'accès & Solutions réseau."/>
+  <link rel="icon" type="image/png" href="assets/logo-light.png"/>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      font-family: 'Bahnschrift', 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+      background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(253,106,2,0.22), transparent 60%), #0E1015;
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 40px;
+    }
+    .wrap { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 18px; }
+    .hero {
+      background: #FFFFFF;
+      color: #111318;
+      border-radius: 22px;
+      padding: 24px 20px 20px;
+      text-align: center;
+      border-top: 5px solid #FD6A02;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+    .hero img { height: 56px; width: auto; display: block; margin: 0 auto 12px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: #FFF4EC; color: #C24E00; border: 1px solid #FFD3B3;
+      padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 10px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #FD6A02; }
+    .services { font-size: 13px; font-weight: 700; color: #374151; line-height: 1.5; }
+    .loc { font-size: 12px; color: #6B7280; margin-top: 8px; font-weight: 600; }
+
+    .section-lbl {
+      font-size: 11px; font-weight: 800; letter-spacing: 1.6px; color: #94A3B8;
+      text-transform: uppercase; text-align: center; margin-top: 4px;
+    }
+    .link-btn {
+      display: flex; align-items: center; gap: 14px;
+      padding: 15px 18px; border-radius: 16px; text-decoration: none;
+      background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.13);
+      color: #FFFFFF; transition: 0.16s ease;
+    }
+    .link-btn:hover, .link-btn:active {
+      background: rgba(255,255,255,0.11); border-color: #FD6A02; transform: translateY(-2px);
+    }
+    .link-btn.primary { background: #FD6A02; border-color: #FD6A02; color: #FFFFFF; }
+    .link-btn.ig { background: linear-gradient(135deg, #833AB4 0%, #FD1D1D 52%, #FCB045 100%); border-color: transparent; }
+    .link-btn.fb { background: #1877F2; border-color: #1877F2; }
+    .link-btn.wa { background: #16A34A; border-color: #16A34A; }
+    .ico {
+      width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,0.18);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 20px;
+    }
+    .ico svg { width: 22px; height: 22px; stroke: #FFFFFF; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .txt { flex: 1; min-width: 0; }
+    .txt strong { display: block; font-size: 15.5px; font-weight: 800; line-height: 1.2; }
+    .txt span { display: block; font-size: 12px; opacity: 0.9; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .arr { font-size: 18px; opacity: 0.85; flex-shrink: 0; }
+
+    .people {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+    .pbox {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px; padding: 12px 14px; text-align: center;
+    }
+    .pbox span { display: block; font-size: 10.5px; font-weight: 800; color: #FFA25C; text-transform: uppercase; letter-spacing: 0.8px; }
+    .pbox strong { display: block; font-size: 14.5px; color: #FFFFFF; margin-top: 3px; }
+    footer { text-align: center; font-size: 11.5px; color: #64748B; margin-top: 6px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <img src="assets/logo-light.png" alt="I SEE YOU TECH"/>
+      <div class="pill"><span class="dot"></span> Sécurité Intelligente 24/7</div>
+      <div class="services">
+        Systèmes de sécurité électronique • Vidéosurveillance (CCTV)<br/>
+        Sonorisation • Automatismes d’accès • Solutions réseau
+      </div>
+      <div class="loc">📍 Rue 13, Bloc S, Hay Agdal, N° 1 — Aït Melloul, Agadir</div>
+    </div>
+
+    <div class="section-lbl">Réseaux Sociaux</div>
+
+    <a class="link-btn ig" href="https://www.instagram.com/iseeyoutech.ma/" target="_blank" rel="noopener">
+      <div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4.5"/><circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none"/></svg></div>
+      <div class="txt"><strong>Instagram</strong><span>@iseeyoutech.ma — Nos installations</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <a class="link-btn fb" href="https://www.facebook.com/profile.php?id=61598137106139" target="_blank" rel="noopener">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" fill="#fff" stroke="none"/></svg></div>
+      <div class="txt"><strong>Facebook</strong><span>I See You TECH — Page officielle</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <div class="section-lbl">Contact Direct</div>
+
+    <a class="link-btn wa" href="https://wa.me/212649553916" target="_blank" rel="noopener">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
+      <div class="txt"><strong>WhatsApp &amp; GSM</strong><span>+212 6 49 55 39 16</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <a class="link-btn" href="tel:+212538821779">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+      <div class="txt"><strong>Téléphone Fixe</strong><span>+212 5 38 82 17 79</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <a class="link-btn" href="mailto:iseeyoutech.ma@gmail.com">
+      <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></div>
+      <div class="txt"><strong>Email</strong><span>iseeyoutech.ma@gmail.com</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <a class="link-btn primary" href="/">
+      <div class="ico">📦</div>
+      <div class="txt"><strong>Catalogue &amp; Devis Gratuit</strong><span>Découvrir nos produits &amp; tarifs</span></div>
+      <div class="arr">→</div>
+    </a>
+
+    <div class="people">
+      <div class="pbox"><span>Gérant</span><strong>Ayoub Lachghr</strong></div>
+      <div class="pbox"><span>Investisseur</span><strong>Hassan Abjaou</strong></div>
+    </div>
+
+    <footer>© 2026 I SEE YOU TECH — Aït Melloul • Agadir • Souss-Massa</footer>
+  </div>
+</body>
+</html>
