@@ -78,8 +78,8 @@ export const SUBTYPE_MAP = Object.fromEntries(SUBTYPES.map(s => [s.id, s]));
 
 export const DEFAULT_SETTINGS = {
   companyName: 'I SEE YOU TECH',
-  taglineFr: 'Systèmes de sécurité électronique • Vidéosurveillance (CCTV) • Vente matériel informatique • Solutions réseau',
-  taglineAr: 'أنظمة الحماية الإلكترونية • كاميرات المراقبة (CCTV) • بيع معدات المعلوميات • حلول الشبكات',
+  taglineFr: 'Systèmes de sécurité électronique • Vidéosurveillance (CCTV) • Vente matériel & accessoires informatiques',
+  taglineAr: 'أنظمة الحماية الإلكترونية • كاميرات المراقبة (CCTV) • بيع معدات وإكسسوارات المعلوميات',
   managerName: 'Ayoub Lachghr',
   investorName: 'Hassan Abjaou',
   managerRoleFr: 'Gérant & Accompagnateur Expert',
