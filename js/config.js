@@ -78,8 +78,8 @@ export const SUBTYPE_MAP = Object.fromEntries(SUBTYPES.map(s => [s.id, s]));
 
 export const DEFAULT_SETTINGS = {
   companyName: 'I SEE YOU TECH',
-  taglineFr: 'Systèmes de sécurité électronique • Vidéosurveillance (CCTV) • Sonorisation • Automatismes d’accès • Solutions réseau',
-  taglineAr: 'أنظمة الحماية الإلكترونية • كاميرات المراقبة (CCTV) • الصوتيات • التحكم في الدخول • حلول الشبكات',
+  taglineFr: 'Systèmes de sécurité électronique • Vidéosurveillance (CCTV) • Vente matériel informatique • Solutions réseau',
+  taglineAr: 'أنظمة الحماية الإلكترونية • كاميرات المراقبة (CCTV) • بيع معدات المعلوميات • حلول الشبكات',
   managerName: 'Ayoub Lachghr',
   investorName: 'Hassan Abjaou',
   managerRoleFr: 'Gérant & Accompagnateur Expert',
@@ -92,7 +92,7 @@ export const DEFAULT_SETTINGS = {
   facebook: 'https://www.facebook.com/profile.php?id=61598137106139',
   city: 'Aït Melloul',
   region: 'Souss-Massa',
-  address: 'زنقة 13، بلوك س، حي أكدال، رقم 1، أيت ملول — Aït Melloul, Agadir',
+  address: 'Rue 13, Bloc C, Hay Agdal, N° 1, Aït Melloul (زنقة 13، بلوك س، حي أكدال، رقم 1، أيت ملول)',
   serviceZone: 'Agadir • Inezgane • Aït Melloul • Taghazout • Chtouka Aït Baha • Taroudant • Tiznit',
   ice: '000000000000000',
   rc: '—',
