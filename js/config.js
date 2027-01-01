@@ -82,7 +82,7 @@ export const DEFAULT_SETTINGS = {
   taglineAr: 'أنظمة الحماية الإلكترونية • كاميرات المراقبة (CCTV) • بيع معدات وإكسسوارات المعلوميات',
   managerName: 'Ayoub Lachghr',
   investorName: 'Hassan Abjaou',
-  managerRoleFr: 'Gérant & Accompagnateur Expert',
+  managerRoleFr: 'Service',
   managerRoleAr: 'مسيّر ومرافق خبير للمشروع',
   phone: '+212 5 38 82 17 79',
   whatsapp: '+212 6 49 55 39 16',
